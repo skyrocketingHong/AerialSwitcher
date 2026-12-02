@@ -9,3 +9,4 @@ xcuserdata/
 
 # macOS and editor settings
 .DS_Store
+.vscode
