@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-1.1.1}"
+VERSION="${VERSION:-1.1.2}"
 APP="dist/Aerial Switcher.app"
 
 MIN_MACOS="$(swift package dump-package | plutil -extract platforms.0.version raw -)"
