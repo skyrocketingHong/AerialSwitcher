@@ -9,6 +9,8 @@ public struct SolarDay: Sendable {
     public struct PhaseStart: Sendable {
         public let date: Date
         public let phase: DayPhase
+        /// The opening span may have started on the previous calendar day.
+        public let continuesFromPreviousDay: Bool
     }
 
     /// Events falling on the displayed civil date, in the Mac's calendar.
@@ -45,8 +47,9 @@ struct SolarSchedule {
         // Adjacent solar cycles may rise or set on the same civil date, especially
         // when the chosen longitude is far from the Mac's time zone.
         let cycles = (index - 2...index + 2).map(ephemeris.cycle)
-        let dayStart = calendar.startOfDay(for: date)
-        let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart)!
+        let interval = calendar.dateInterval(of: .day, for: date)!
+        let dayStart = interval.start
+        let dayEnd = interval.end
         let today = dayStart..<dayEnd
         let rises = cycles.compactMap(\.sunrise).map(roundedMinute).filter(today.contains)
         let sets = cycles.compactMap(\.sunset).map(roundedMinute).filter(today.contains)
@@ -66,11 +69,12 @@ struct SolarSchedule {
         }
 
         var phases: [SolarDay.PhaseStart] = []
-        if let overnight = timeline.last(where: { $0.date <= dayStart }) {
-            phases.append(.init(date: dayStart, phase: overnight.phase))
+        if let previous = timeline.last(where: { $0.date < dayStart }) {
+            phases.append(.init(date: dayStart, phase: previous.phase, continuesFromPreviousDay: true))
         }
-        for change in timeline where change.date > dayStart && change.date < dayEnd && change.phase != phases.last?.phase {
-            phases.append(.init(date: change.date, phase: change.phase))
+        for change in timeline where today.contains(change.date) && change.phase != phases.last?.phase {
+            if phases.last?.date == change.date { phases.removeLast() }
+            phases.append(.init(date: change.date, phase: change.phase, continuesFromPreviousDay: false))
         }
         let solarDay = SolarDay(sunrises: rises, sunsets: sets, phases: phases, condition: condition)
         return ResolvedSchedule(currentPhase: current, nextChange: next, solarDay: solarDay)

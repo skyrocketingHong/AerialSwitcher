@@ -3,31 +3,41 @@ import SwiftUI
 
 struct SolarSettings: View {
     let model: AppModel
+    let solarDay: SolarDay?
+    let hasCustomTimes: Bool
     @State private var latitude = ""
     @State private var longitude = ""
     @State private var attemptedSave = false
 
     var body: some View {
-        Form {
-            Picker(tr("Schedule Mode"), selection: Binding(
-                get: { model.config.scheduleMode },
-                set: model.setScheduleMode
-            )) {
-                Text(tr("Fixed Times")).tag(ScheduleMode.fixed)
-                Text(tr("System Location")).tag(ScheduleMode.systemLocation)
-                Text(tr("Manual Coordinates")).tag(ScheduleMode.manualLocation)
+        VStack(alignment: .leading, spacing: 0) {
+            if model.config.scheduleMode == .fixed {
+                HStack {
+                    Caption(tr("Drag a handle or use the arrow keys to change a start time."))
+                    Spacer()
+                    Button(tr("Reset to Defaults")) { model.resetSchedule() }
+                        .controlSize(.small)
+                        .disabled(!hasCustomTimes)
+                }
+            } else {
+                locationForm
             }
-            .fixedSize()
+        }
+        .onChange(of: model.config.manualCoordinate, initial: true) { _, saved in
+            latitude = saved.map { String($0.latitude) } ?? ""
+            longitude = saved.map { String($0.longitude) } ?? ""
+            attemptedSave = false
+        }
+    }
 
-            switch model.config.scheduleMode {
-            case .fixed:
-                EmptyView()
-            case .manualLocation:
+    private var locationForm: some View {
+        Form {
+            if model.config.scheduleMode == .manualLocation {
                 coordinateEditor
-            case .systemLocation:
+            } else {
                 locationStatus
             }
-            if let day = model.plan?.solarDay {
+            if let day = solarDay {
                 LabeledContent(tr("Today (%@)", TimeZone.autoupdatingCurrent.identifier)) {
                     switch day.condition {
                     case .polarDay: Text(tr("Polar day"))
@@ -40,28 +50,9 @@ struct SolarSettings: View {
                         .monospacedDigit()
                     }
                 }
-                LabeledContent(tr("Wallpaper Schedule")) {
-                    let next = model.nextChange?.date ?? .distantFuture
-                    let active = day.phases.last { $0.date < next }?.date
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                        ForEach(day.phases, id: \.date) { entry in
-                            GridRow {
-                                Text(time(entry.date)).monospacedDigit()
-                                Label(entry.phase.name, systemImage: entry.phase.symbol)
-                            }
-                            .fontWeight(entry.date == active ? .semibold : .regular)
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                }
             }
         }
         .formStyle(.columns)
-        .onChange(of: model.config.manualCoordinate, initial: true) { _, saved in
-            latitude = saved.map { String($0.latitude) } ?? ""
-            longitude = saved.map { String($0.longitude) } ?? ""
-            attemptedSave = false
-        }
     }
 
     private var coordinateEditor: some View {
@@ -144,15 +135,8 @@ struct SolarSettings: View {
         value.formatted(.number.precision(.fractionLength(0...3)).locale(Localization.shared.locale))
     }
 
-    private func time(_ date: Date) -> String {
-        let style = Date.FormatStyle.dateTime.hour().minute().locale(Localization.shared.locale)
-        if let day = Calendar.current.dateInterval(of: .day, for: date), day.duration != 86_400 {
-            return date.formatted(style.timeZone(.specificName(.short)))
-        }
-        return date.formatted(style)
-    }
-
     private func times(_ dates: [Date]) -> String {
-        dates.map(time).formatted(.list(type: .and).locale(Localization.shared.locale))
+        let locale = Localization.shared.locale
+        return dates.map { ScheduleTimeline.timeText(for: $0, locale: locale) }.formatted(.list(type: .and).locale(locale))
     }
 }

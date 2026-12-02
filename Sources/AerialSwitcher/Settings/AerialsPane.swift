@@ -35,21 +35,30 @@ struct AerialsPane: View {
 
             if let set = model.selectedSet, let plan = model.plan {
                 Divider()
-                SolarSettings(model: model)
-                if model.config.scheduleMode == .fixed {
-                    ScheduleBar(schedule: model.config.schedule(for: set), current: plan.currentPhase) { phase, time in
-                        model.setTime(time, for: phase)
-                    }
-                    HStack {
-                        Caption(tr("Drag a handle or use the arrow keys to change a start time."))
-                        Spacer()
-                        Button(tr("Reset to Defaults")) { model.resetSchedule() }
-                            .controlSize(.small)
-                            .disabled(model.config.schedules[set.id] == nil)
-                    }
-                } else if plan.solarDay == nil {
-                    ScheduleBar(schedule: model.config.schedule(for: set), current: plan.currentPhase)
+                Picker(tr("Schedule Mode"), selection: Binding(
+                    get: { model.config.scheduleMode },
+                    set: model.setScheduleMode
+                )) {
+                    Text(tr("Fixed Times")).tag(ScheduleMode.fixed)
+                    Text(tr("System Location")).tag(ScheduleMode.systemLocation)
+                    Text(tr("Manual Coordinates")).tag(ScheduleMode.manualLocation)
                 }
+
+                ScheduleBar(
+                    fixedSchedule: model.config.schedule(for: set),
+                    solarDay: plan.solarDay,
+                    current: plan.currentPhase,
+                    nextChange: plan.nextChange?.date,
+                    mode: model.config.scheduleMode
+                ) { phase, time in
+                    model.setTime(time, for: phase)
+                }
+
+                SolarSettings(
+                    model: model,
+                    solarDay: plan.solarDay,
+                    hasCustomTimes: model.config.schedules[set.id] != nil
+                )
             }
         }
         .sheet(isPresented: $editingSet) { CustomSetEditor(model: model) }

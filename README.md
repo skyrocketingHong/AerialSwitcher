@@ -43,14 +43,16 @@ Built-in sets group shots of the same place. For other locations or single aeria
 | Mode | Setup |
 | --- | --- |
 | Fixed Times | Set a daily timetable for the selected wallpaper set. This is the default for existing configurations. |
-| Sun Times at My Location | Allow macOS Location Services to find your Mac. The app uses those coordinates to calculate sunrise and sunset. |
-| Sun Times at Coordinates | Enter latitude and longitude in decimal degrees, then choose **Save Coordinates**. For example, Shanghai is approximately `31.23`, `121.47`. Use negative values for south and west. |
+| System Location | Allow macOS Location Services to find your Mac. The app uses those coordinates to calculate sunrise and sunset. |
+| Manual Coordinates | Enter latitude and longitude in decimal degrees, then choose **Save Coordinates**. For example, Shanghai is approximately `31.23`, `121.47`. Use negative values for south and west. |
+
+All three modes share a timeline from midnight to midnight. In **Fixed Times**, drag a phase boundary or focus its handle and use the arrow keys. Each set keeps its own edits. In the two location modes, the timeline is read-only. When you switch modes, the boundaries move smoothly to their new times.
 
 With a set containing just Day and Night, sunrise starts Day and sunset starts Night. Sets with additional shots also use the hours around solar noon and after sunset. During polar day or polar night, the app keeps a corresponding available shot.
 
 The two location modes calculate solar events on the Mac. The times are displayed in the Mac’s time zone, even if the coordinates are for another region. If a location fix is temporarily unavailable, the app can use its last known location. With no usable coordinates for the selected mode, it follows the saved fixed schedule.
 
-In the fixed schedule, drag a handle on the 24-hour timeline or use the arrow keys to change when a shot starts. Edits are saved separately for each set. The first available shot starts at 06:00 by default. Subsequent phases use their own defaults when the set includes them: morning at 08:00, day at 12:00, sunset at 17:00, evening at 18:00, and night at 21:00. The last shot stays on past midnight until the first phase starts again.
+In **Fixed Times**, the first available shot starts at 06:00 by default. Later shots start at 08:00 for Morning, 12:00 for Day, 17:00 for Sunset, 18:00 for Evening and 21:00 for Night, depending on which shots the set includes. The last shot stays on until the first phase of the next day.
 
 <details>
 <summary>View the original fixed-time editor</summary>
