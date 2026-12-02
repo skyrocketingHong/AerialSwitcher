@@ -9,45 +9,31 @@ enum SettingsTab: String, CaseIterable {
         case .general: tr("General")
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .aerials: "mountain.2"
-        case .general: "gearshape"
-        }
-    }
 }
 
 struct SettingsView: View {
     let model: AppModel
     let tab: SettingsTab
-    let onHeightChange: (CGFloat) -> Void
     let onLanguageChange: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                switch tab {
-                case .aerials:
-                    AerialsPane(model: model)
-                case .general:
-                    GeneralPane(model: model)
-                    Divider()
-                    Button(tr("About")) { AboutPanel.show() }
-                }
-
-                if let error = model.error {
+        Form {
+            switch tab {
+            case .aerials: AerialsPane(model: model)
+            case .general: GeneralPane(model: model)
+            }
+            if let error = model.error {
+                Section {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
         }
+        .formStyle(.grouped)
         .id(tab)
-        .onChange(of: Localization.shared.language) { onLanguageChange() }
+        .environment(\.locale, Localization.shared.locale)
+        .onChange(of: Localization.shared.language, onLanguageChange)
     }
 }

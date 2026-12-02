@@ -1,18 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// AppKit owns the reusable menu-bar window and its native preferences toolbar.
+/// Owns the settings window while the app runs in the menu bar.
 @MainActor
-final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
+final class SettingsWindow: NSObject, NSToolbarDelegate {
     private let model: AppModel
     private var window: NSWindow?
     private var hosting: NSHostingController<SettingsView>?
     private var tab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settingsTab") ?? "") ?? .aerials
+    private let tabsIdentifier = NSToolbarItem.Identifier("settingsTabs")
 
     init(model: AppModel) {
         self.model = model
         super.init()
-        NotificationCenter.default.addObserver(self, selector: #selector(openSettings(_:)), name: .showSettings, object: nil)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(openSettings(_:)), name: .showSettings, object: nil)
+        center.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
     }
 
     @objc private func openSettings(_ notification: Notification) { show() }
@@ -21,99 +24,83 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
         if model.catalog?.assets.isEmpty != false { model.sync(force: true) }
         let window = window ?? makeWindow()
         NSApp.setActivationPolicy(.regular)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         DispatchQueue.main.async { NSApp.activate() }
     }
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(rootView: content(for: tab))
+        let hosting = NSHostingController(rootView: content())
         hosting.sizingOptions = []
         self.hosting = hosting
 
         let window = NSWindow(contentViewController: hosting)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        window.delegate = self
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
-        window.title = tab.title
-        window.toolbarStyle = .preference
+        window.tabbingMode = .disallowed
+        window.title = tr("Aerial Switcher Settings")
+        window.titleVisibility = .hidden
+        window.toolbarStyle = .unified
         let toolbar = NSToolbar(identifier: "AerialSwitcherSettings")
         toolbar.delegate = self
-        toolbar.displayMode = .iconAndLabel
+        toolbar.centeredItemIdentifiers = [tabsIdentifier]
+        toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
-        toolbar.selectedItemIdentifier = .init(tab.rawValue)
         self.window = window
 
-        window.contentMinSize = CGSize(width: 360, height: 160)
-        let available = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? CGSize(width: 550, height: 360)
-        window.setContentSize(CGSize(width: min(550, available.width), height: min(360, available.height)))
+        window.contentMinSize = CGSize(width: 360, height: 240)
+        let initial = CGSize(width: 580, height: 490)
+        let available = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? initial
+        window.setContentSize(CGSize(width: min(initial.width, available.width), height: min(initial.height, available.height)))
         window.center()
+        window.setFrameAutosaveName("AerialSwitcherSettings")
         return window
     }
 
-    private func content(for tab: SettingsTab) -> SettingsView {
-        SettingsView(model: model, tab: tab, onHeightChange: { [weak self] height in
-            DispatchQueue.main.async {
-                guard let self, self.tab == tab else { return }
-                self.fitHeight(height)
-            }
-        }, onLanguageChange: { [weak self] in self?.updateTitles() })
+    private func content() -> SettingsView {
+        SettingsView(model: model, tab: tab, onLanguageChange: { [weak self] in
+            guard let self, let window, let toolbar = window.toolbar,
+                  let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == tabsIdentifier }) else { return }
+            window.title = tr("Aerial Switcher Settings")
+            // Recreate the system tab control so its collapsed menu also reflects the new language.
+            toolbar.removeItem(at: index)
+            toolbar.insertItem(withItemIdentifier: tabsIdentifier, at: index)
+        })
     }
 
-    private func fitHeight(_ height: CGFloat) {
-        guard let window, height > 0, let screen = window.screen ?? NSScreen.main else { return }
-        // Grow from the top edge until the window reaches the screen limit. The pane scrolls beyond it.
-        let visible = screen.visibleFrame
-        let desired = window.frameRect(forContentRect: CGRect(origin: .zero, size: CGSize(width: 0, height: ceil(height)))).height
-        var frame = window.frame
-        let top = min(frame.maxY, visible.maxY)
-        frame.size.height = min(desired, visible.height)
-        frame.origin.y = max(visible.minY, top - frame.height)
-        guard frame != window.frame else { return }
-        let animate = window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        window.setFrame(frame, display: true, animate: animate)
-    }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [tabsIdentifier] }
 
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        SettingsTab.allCases.map { .init($0.rawValue) }
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
-    }
-
-    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
-    }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [tabsIdentifier] }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard let tab = SettingsTab(rawValue: identifier.rawValue) else { return nil }
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.label = tab.title
-        item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)
-        item.target = self
-        item.action = #selector(selectTab(_:))
+        guard identifier == tabsIdentifier else { return nil }
+        let tabs = SettingsTab.allCases
+        let item = NSToolbarItemGroup(itemIdentifier: identifier, titles: tabs.map(\.title), selectionMode: .selectOne,
+                                      labels: nil, target: self, action: #selector(selectTab(_:)))
+        #if canImport(AppKit, _version: 2700)
+        if #available(macOS 27, *) { item.role = .tabs }
+        #endif
+        item.label = tr("Aerial Switcher Settings")
+        item.selectedIndex = tabs.firstIndex(of: tab) ?? 0
         return item
     }
 
-    @objc private func selectTab(_ sender: NSToolbarItem) {
-        guard let next = SettingsTab(rawValue: sender.itemIdentifier.rawValue), next != tab else { return }
+    @objc private func selectTab(_ sender: NSToolbarItemGroup) {
+        let tabs = SettingsTab.allCases
+        guard tabs.indices.contains(sender.selectedIndex) else { return }
+        let next = tabs[sender.selectedIndex]
+        guard next != tab else { return }
         tab = next
-        UserDefaults.standard.set(next.rawValue, forKey: "settingsTab")
-        window?.toolbar?.selectedItemIdentifier = sender.itemIdentifier
-        hosting?.rootView = content(for: next)
-        updateTitles()
+        UserDefaults.standard.set(tab.rawValue, forKey: "settingsTab")
+        hosting?.rootView = content()
     }
 
-    private func updateTitles() {
-        window?.title = tab.title
-        for item in window?.toolbar?.items ?? [] {
-            if let section = SettingsTab(rawValue: item.itemIdentifier.rawValue) { item.label = section.title }
-        }
-    }
-
-    func windowWillClose(_ notification: Notification) {
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing.styleMask.contains(.titled),
+              !NSApp.windows.contains(where: { $0 !== closing && $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) })
+        else { return }
         NSApp.setActivationPolicy(.accessory)
     }
 }

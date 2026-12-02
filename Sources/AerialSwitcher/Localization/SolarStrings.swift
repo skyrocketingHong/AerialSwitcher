@@ -1,5 +1,4 @@
 let solarStrings: [String: String] = [
-    "Schedule Mode": "排程方式",
     "Fixed Times": "固定时间",
     "Wallpaper Schedule": "壁纸时间表",
     "System Location": "系统定位",
@@ -12,7 +11,12 @@ let solarStrings: [String: String] = [
     "Enter a latitude from -90 to 90 and a longitude from -180 to 180.": "请输入 -90 至 90 的纬度和 -180 至 180 的经度。",
     "Fixed times are used until you save coordinates.": "保存经纬度前，按固定时间切换。",
     "Location": "位置",
-    "Latitude %1$@ · Longitude %2$@": "纬度 %1$@，经度 %2$@",
+    "Coordinates": "经纬度",
+    "%@° N": "北纬 %@°",
+    "%@° S": "南纬 %@°",
+    "%@° E": "东经 %@°",
+    "%@° W": "西经 %@°",
+    "%1$@, %2$@": "%1$@，%2$@",
     "Finding your location…": "正在定位…",
     "Allow Aerial Switcher in System Settings › Privacy & Security › Location Services.":
         "请前往“系统设置 › 隐私与安全性 › 定位服务”，允许 Aerial Switcher 获取位置。",
@@ -20,11 +24,8 @@ let solarStrings: [String: String] = [
     "Fixed times are used until a location is available.": "获取位置前，按固定时间切换。",
     "Using the last known location.": "正在使用上次定位的位置。",
     "Retry Location": "重新定位",
-    "Today (%@)": "今天（%@）",
+    "Today in %@": "今天（%@）",
     "Polar day": "极昼",
     "Polar night": "极夜",
-    "Sunrise %@": "日出 %@",
-    "Sunset %@": "日落 %@",
-    "No sunrise today": "今天没有日出",
-    "No sunset today": "今天没有日落",
+    "None today": "今日无",
 ]

@@ -2,6 +2,19 @@ import AerialCore
 import SwiftUI
 
 @main
+@objc(AerialSwitcherApplication)
+final class AerialSwitcherApplication: NSApplication {
+    static func main() {
+        // Create the principal application even when swift run starts without a bundle.
+        shared.setActivationPolicy(.accessory)
+        AerialSwitcherApp.main()
+    }
+
+    override func orderFrontStandardAboutPanel(_ sender: Any?) {
+        super.orderFrontStandardAboutPanel(options: AboutPanel.options)
+    }
+}
+
 struct AerialSwitcherApp: App {
     // A plain `let` rather than @State: the App is created once, and SwiftUI's macros
     // (@State is one) aren't available when building with the Command Line Tools alone.
@@ -10,8 +23,6 @@ struct AerialSwitcherApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     init() {
-        // Menu bar only, also when run outside an .app bundle (swift run).
-        NSApplication.shared.setActivationPolicy(.accessory)
         model = AppModel()
         settings = SettingsWindow(model: model)
         if model.config.setID == nil {

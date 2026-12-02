@@ -5,29 +5,35 @@ struct GeneralPane: View {
     let model: AppModel
 
     var body: some View {
-        Form {
-            LabeledContent(tr("Startup")) {
-                Toggle(tr("Launch at Login"), isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+        Section {
+            Toggle(tr("Launch at Login"), isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
+                .toggleStyle(.switch)
+            Picker(tr("Language"), selection: Binding(get: { Localization.shared.language }, set: model.setLanguage)) {
+                ForEach(AppLanguage.allCases, id: \.self) { Text($0.name).tag($0) }
             }
-            LabeledContent(tr("Wallpaper")) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(tr("Switch Wallpaper"), isOn: Binding(get: { model.config.enabled }, set: { model.setEnabled($0) }))
-                        .disabled(!model.canToggleSwitching)
+        }
+
+        Section(tr("Wallpaper")) {
+            Toggle(isOn: Binding(get: { model.config.enabled }, set: model.setEnabled)) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Switch Wallpaper"))
                     Caption(tr("When off, the wallpaper you had before is put back."))
-                    Toggle(tr("Pause"), isOn: Binding(get: { model.config.paused }, set: { model.setPaused($0) }))
-                        .disabled(model.selectedSet == nil || !model.config.enabled)
-                        .padding(.top, 4)
+                }
+            }
+            .disabled(!model.canToggleSwitching)
+
+            Toggle(isOn: Binding(get: { model.config.paused }, set: model.setPaused)) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Pause"))
                     Caption(tr("Keeps the Aerial showing now until unpaused."))
                 }
             }
-            LabeledContent(tr("Language")) {
-                Picker(tr("Language"), selection: Binding(get: { Localization.shared.language }, set: { model.setLanguage($0) })) {
-                    ForEach(AppLanguage.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
+            .disabled(model.selectedSet == nil || !model.config.enabled)
         }
-        .formStyle(.columns)
+        .toggleStyle(.switch)
+
+        Section {
+            Button(tr("About Aerial Switcher")) { AboutPanel.show() }
+        }
     }
 }

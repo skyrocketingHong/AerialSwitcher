@@ -6,7 +6,11 @@ cd "$(dirname "$0")/.."
 VERSION="${VERSION:-1.1.1}"
 APP="dist/Aerial Switcher.app"
 
-swift build -c release --arch arm64 --arch x86_64
+MIN_MACOS="$(swift package dump-package | plutil -extract platforms.0.version raw -)"
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+# Record the build SDK separately from the deployment target so AppKit selects its current appearance.
+swift build -c release --arch arm64 --arch x86_64 \
+    -Xlinker -platform_version -Xlinker macos -Xlinker "$MIN_MACOS" -Xlinker "$SDK_VERSION"
 BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/AerialSwitcher"
 
 rm -rf "$APP"
@@ -31,7 +35,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>NSLocationUsageDescription</key><string>Use your location to schedule wallpapers at sunrise and sunset.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Use your location to schedule wallpapers at sunrise and sunset.</string>
-  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>NSPrincipalClass</key><string>AerialSwitcherApplication</string>
+  <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>

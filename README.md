@@ -52,6 +52,8 @@ With a set containing just Day and Night, sunrise starts Day and sunset starts N
 
 The two location modes calculate solar events on the Mac. The times are displayed in the Mac’s time zone, even if the coordinates are for another region. If a location fix is temporarily unavailable, the app can use its last known location. With no usable coordinates for the selected mode, it follows the saved fixed schedule.
 
+In **Settings › Aerials**, the **Location** section shows today’s sunrise and sunset with the time zone underneath. In System Location mode, you can also copy the coordinates used for the schedule.
+
 In **Fixed Times**, the first available shot starts at 06:00 by default. Later shots start at 08:00 for Morning, 12:00 for Day, 17:00 for Sunset, 18:00 for Evening and 21:00 for Night, depending on which shots the set includes. The last shot stays on until the first phase of the next day.
 
 <details>
@@ -65,7 +67,7 @@ In **Fixed Times**, the first available shot starts at 06:00 by default. Later s
 
 Use **Retry Download** in Settings or the menu bar if a video is missing. The app also retries after a network reconnection or wake.
 
-**Pause** keeps the current shot on screen. Turn off **Switch Wallpaper** to restore the wallpaper saved before the app took over. If you have since picked a different wallpaper, the app keeps your choice. Restoring the desktop also preserves separate screen saver changes. In **Settings › General** you can enable **Launch at Login** and select English, Simplified Chinese, or the system language.
+**Pause** keeps the current shot on screen. Turn off **Switch Wallpaper** to restore the wallpaper saved before the app took over. If you have since picked a different wallpaper, the app keeps your choice. Restoring the desktop also preserves separate screen saver changes. In **Settings › General** you can enable **Launch at Login** and select English, Simplified Chinese, or the system language. Open **About Aerial Switcher** from General or the application menu for the version, source code and license.
 
 ## How it works
 

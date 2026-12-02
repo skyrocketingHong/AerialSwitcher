@@ -6,19 +6,19 @@ struct AerialsPane: View {
     @State private var editingSet = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Picker(tr("Set"), selection: Binding(get: { model.config.setID ?? "" }, set: chooseSet)) {
-                    if model.selectedSet == nil { Text(tr("Choose…")).tag("") }
-                    ForEach(model.sets) { Text(tr($0.name)).tag($0.id) }
-                    if model.catalog?.assets.isEmpty == false {
-                        Divider()
-                        Text(tr("Custom Set")).tag(AerialSet.customID)
-                    }
+        Section {
+            Picker(tr("Wallpaper Set"), selection: Binding(get: { model.config.setID ?? "" }, set: chooseSet)) {
+                if model.selectedSet == nil { Text(tr("Choose…")).tag("") }
+                ForEach(model.sets) { Text(tr($0.name)).tag($0.id) }
+                if model.catalog?.assets.isEmpty == false {
+                    Divider()
+                    Text(tr("Custom Set")).tag(AerialSet.customID)
                 }
-                if model.config.setID == AerialSet.customID {
-                    Button(tr("Edit Set…")) { editingSet = true }
-                }
+            }
+            .sheet(isPresented: $editingSet) { CustomSetEditor(model: model) }
+
+            if model.config.setID == AerialSet.customID {
+                Button(tr("Edit Set…")) { editingSet = true }
             }
 
             if let download = model.download {
@@ -32,10 +32,11 @@ struct AerialsPane: View {
             } else if model.canRetryDownload {
                 Button(tr("Retry Download")) { model.downloadMissing() }
             }
+        }
 
-            if let set = model.selectedSet, let plan = model.plan {
-                Divider()
-                Picker(tr("Schedule Mode"), selection: Binding(
+        if let set = model.selectedSet, let plan = model.plan {
+            Section(tr("Wallpaper Schedule")) {
+                Picker(tr("Mode"), selection: Binding(
                     get: { model.config.scheduleMode },
                     set: model.setScheduleMode
                 )) {
@@ -53,15 +54,21 @@ struct AerialsPane: View {
                 ) { phase, time in
                     model.setTime(time, for: phase)
                 }
+                .padding(.vertical, 4)
 
-                SolarSettings(
-                    model: model,
-                    solarDay: plan.solarDay,
-                    hasCustomTimes: model.config.schedules[set.id] != nil
-                )
+                if model.config.scheduleMode == .fixed {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Caption(tr("Drag a handle or use the arrow keys to change a start time."))
+                        Spacer(minLength: 0)
+                        Button(tr("Reset to Defaults")) { model.resetSchedule() }
+                            .controlSize(.small)
+                            .fixedSize()
+                            .disabled(model.config.schedules[set.id] == nil)
+                    }
+                }
             }
+            SolarSettings(model: model, solarDay: plan.solarDay)
         }
-        .sheet(isPresented: $editingSet) { CustomSetEditor(model: model) }
     }
 
     private func chooseSet(_ id: String) {
