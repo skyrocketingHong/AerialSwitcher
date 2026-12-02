@@ -22,7 +22,9 @@
 
 ## 快速开始
 
-在 macOS 26 或更高版本上安装 Xcode 或命令行工具，使用 Swift 6.2 或更高版本及 macOS 26 或更高版本的 SDK，构建本分支。
+在 macOS 26 或更高版本上，Apple 芯片 Mac 可选用 `arm64` 版 DMG，`universal` 版同时支持 Apple 芯片和 Intel Mac。打开磁盘映像，将 **Aerial Switcher** 拖到“应用程序”。[GitHub Releases 下载页](https://github.com/skyrocketingHong/aerial-switcher/releases)
+
+如需从源码构建，请安装 Xcode 或命令行工具，并使用 Swift 6.2 或更高版本及 macOS 26 或更高版本的 SDK。
 
 ```bash
 git clone https://github.com/skyrocketingHong/aerial-switcher.git
@@ -30,7 +32,7 @@ cd aerial-switcher
 ./scripts/bundle.sh
 ```
 
-1. 将 `dist/Aerial Switcher.app` 移到“应用程序”并打开。脚本也会生成 ZIP 压缩包，其中的通用应用支持 Apple 芯片和 Intel 处理器。本地构建使用临时签名。如果 macOS 阻止打开你信任的应用，可在“系统设置 › 隐私与安全性”中选择“仍要打开”。
+1. 从“应用程序”打开 Aerial Switcher。如果从源码构建，请先将 `dist/Aerial Switcher.app` 移到该目录。脚本也会生成通用应用的 ZIP 压缩包。本地应用和 DMG 中的应用均采用临时签名。如果 macOS 阻止打开你信任的应用，可在“系统设置 › 隐私与安全性”中选择“仍要打开”。
 2. 在“设置 › 航拍”中选择壁纸组，应用会下载该组缺少的视频。可选地点和镜头取决于本机的航拍清单。
 3. 点开菜单栏图标可查看当前时段和下次切换时间。图标被隐藏时，可从“应用程序”重新打开 Aerial Switcher 进入设置。
 
@@ -88,13 +90,15 @@ Aerial Switcher 优先读取当前用户已下载的航拍清单。用户目录�
 | `Sources/AerialSwitcher/` | SwiftUI 菜单和设置、AppKit 原生工具栏与关于面板、系统定位和应用生命周期事件。 |
 | `Sources/AerialCore/` | 航拍清单解析、日程计算、视频下载、壁纸切换和恢复。 |
 | `Tests/AerialCoreTests/` | 使用测试样本和临时目录验证日程、清单、壁纸存储和应用状态。 |
-| `scripts/bundle.sh` | 构建、签名并打包 macOS 通用应用。 |
+| `scripts/bundle.sh` | 构建应用并签名。传入 `arm64` 或 `universal`，即可在 `dist/` 生成对应的 DMG。 |
 
 在仓库根目录运行 `swift test`。如果单独安装的命令行工具无法找到 Swift Testing 插件，可通过已选中的开发工具目录指定插件路径。
 
 ```bash
 swift test -Xswiftc -plugin-path -Xswiftc "$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 ```
+
+分支推送和拉取请求都会触发 GitHub Actions。测试通过后，两份 DMG 可在该次运行的 `macos-dmgs` 构建产物中下载。发布时，将三段式版本写入 `VERSION`，并以 `chore(release): <版本>` 作为推送到默认分支的最后一个提交标题。补丁号为零时，标题可省略末尾的 `.0`。构建成功后，CI 会给该提交打上 `v<完整版本>` 标签，并将两份 DMG 附到 GitHub Release。
 
 ## 来源与许可证
 

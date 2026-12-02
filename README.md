@@ -22,7 +22,9 @@ Follow a place such as Lake Tahoe from morning to night, or choose a different a
 
 ## Quick start
 
-Build this fork on macOS 26 or later with Xcode or the Command Line Tools, Swift 6.2 or later, and the macOS 26 SDK or later.
+On macOS 26 or later, choose the `arm64` DMG for Apple silicon or the `universal` DMG for Apple silicon and Intel. Open the disk image and drag **Aerial Switcher** to **Applications**. [GitHub Releases](https://github.com/skyrocketingHong/aerial-switcher/releases)
+
+Building from source requires Xcode or the Command Line Tools with Swift 6.2 or later and the macOS 26 SDK or later.
 
 ```bash
 git clone https://github.com/skyrocketingHong/aerial-switcher.git
@@ -30,7 +32,7 @@ cd aerial-switcher
 ./scripts/bundle.sh
 ```
 
-1. Move `dist/Aerial Switcher.app` to Applications and open it. The script also creates a ZIP containing the universal app for Apple silicon and Intel. The local build uses an ad hoc signature. If Gatekeeper blocks an app you trust, use **System Settings › Privacy & Security › Open Anyway**.
+1. Open Aerial Switcher from Applications. For a source build, first move `dist/Aerial Switcher.app` there. The script also creates a ZIP of the universal app. Both the local app and the DMG builds use ad hoc signing. If Gatekeeper blocks an app you trust, use **System Settings › Privacy & Security › Open Anyway**.
 2. In **Settings › Aerials**, choose a wallpaper set. The app downloads the missing videos for that set. Available locations and shots depend on your Mac’s aerial catalog.
 3. Open the menu bar item to see the active phase and the next switch. Reopen the app from Applications to reach Settings if the menu bar item is hidden.
 
@@ -88,13 +90,15 @@ The Swift package has no external dependencies. In the app target, `App` coordin
 | `Sources/AerialSwitcher/` | SwiftUI menu and settings, native AppKit toolbar and About panel, system location and lifecycle events. |
 | `Sources/AerialCore/` | Catalog discovery, schedule calculation, video downloads, wallpaper changes and restoration. |
 | `Tests/AerialCoreTests/` | Schedule, catalog, wallpaper store and app state tests using fixtures and temporary directories. |
-| `scripts/bundle.sh` | Builds, signs and packages the universal macOS app. |
+| `scripts/bundle.sh` | Builds and signs the app. Pass `arm64` or `universal` to create the corresponding DMG in `dist/`. |
 
 Run `swift test` from the repository root. If the standalone Command Line Tools cannot locate the Swift Testing plugin, use their selected developer directory:
 
 ```bash
 swift test -Xswiftc -plugin-path -Xswiftc "$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 ```
+
+GitHub Actions runs the tests and uploads both DMGs as the `macos-dmgs` artifact on branch pushes and pull requests. To publish, set the three-part version in `VERSION` and push to the default branch with `chore(release): <version>` as the head commit’s subject. The subject may omit a trailing `.0` patch number. After a successful build, CI tags that commit as `v<full-version>` and attaches both DMGs to the GitHub Release.
 
 ## Credits and license
 

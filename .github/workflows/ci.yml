@@ -1,0 +1,115 @@
+name: Build macOS DMGs
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The macOS 27 SDK enables native settings tabs. Package.swift sets the deployment target.
+    runs-on: xcode-27
+    outputs:
+      release_version: ${{ steps.release.outputs.version }}
+      release_title: ${{ steps.release.outputs.title }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check release commit
+        id: release
+        if: github.event_name == 'push' && !github.event.deleted && github.ref_name == github.event.repository.default_branch
+        shell: bash
+        run: |
+          IFS= read -r subject < <(git log -1 --format=%B)
+          [[ "$subject" == 'chore(release): '* ]] || exit 0
+          version=$(cat VERSION)
+          title=${subject#'chore(release): '}
+          if [[ "$title" != "$version" && "$title" != "${version%.0}" ]]; then
+            echo "::error::Release commit version must match VERSION ($version)"
+            exit 1
+          fi
+          printf 'version=%s\ntitle=%s\n' "$version" "$title" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: swift test
+
+      - name: Package Apple silicon and Universal DMGs
+        run: |
+          ./scripts/bundle.sh arm64
+          ./scripts/bundle.sh universal
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmgs
+          path: dist/AerialSwitcher-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: build
+    if: needs.build.outputs.release_version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.build.outputs.release_version }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-dmgs
+          path: dist
+
+      - name: Publish both DMGs at the release commit
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.release_version }}
+          TITLE: ${{ needs.build.outputs.release_title }}
+        shell: bash
+        run: |
+          tag="v$VERSION"
+          assets=("dist/AerialSwitcher-$VERSION-arm64.dmg" "dist/AerialSwitcher-$VERSION-universal.dmg")
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+
+          lookup_error="$RUNNER_TEMP/release-lookup.err"
+          if ! release=$(gh release view "$tag" --json isDraft,targetCommitish,assets 2>"$lookup_error"); then
+            if [[ "$(<"$lookup_error")" != "release not found" ]]; then
+              cat "$lookup_error" >&2
+              exit 1
+            fi
+            release=""
+          fi
+          if [[ -n "$release" ]] && jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish != $sha' <<< "$release" >/dev/null; then
+            echo "::error::The existing draft for $tag targets a different commit"
+            exit 1
+          fi
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $tag already points to a different commit"
+              exit 1
+            fi
+          else
+            git push origin "$GITHUB_SHA:refs/tags/$tag"
+          fi
+
+          if [[ -z "$release" ]]; then
+            gh release create "$tag" "${assets[@]}" --verify-tag --target "$GITHUB_SHA" --title "$TITLE" --generate-notes
+          elif jq -e '.isDraft' <<< "$release" >/dev/null; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+            gh release edit "$tag" --draft=false
+          else
+            jq -e --arg arm64 "${assets[0]##*/}" --arg universal "${assets[1]##*/}" \
+              '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains([$arm64, $universal])' \
+              <<< "$release" >/dev/null || { echo "::error::Published $tag is missing a DMG"; exit 1; }
+          fi
