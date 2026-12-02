@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-1.0.3}"
+VERSION="${VERSION:-1.1.0}"
 APP="dist/Aerial Switcher.app"
 
 swift build -c release --arch arm64 --arch x86_64
@@ -12,7 +12,8 @@ BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Aerial
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/AerialSwitcher"
-cp Assets/AppIcon.icns "$APP/Contents/Resources/"
+cp Assets/AppIcon.icns LICENSE "$APP/Contents/Resources/"
+cp -R Assets/zh-Hans.lproj "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,6 +29,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>NSLocationUsageDescription</key><string>Use your location to schedule wallpapers at sunrise and sunset.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Use your location to schedule wallpapers at sunrise and sunset.</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
 </dict>
