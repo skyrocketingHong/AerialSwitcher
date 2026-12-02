@@ -22,13 +22,13 @@
 
 ## 快速开始
 
-在 macOS 26 或更高版本上，Apple 芯片 Mac 可选用 `arm64` 版 DMG，`universal` 版同时支持 Apple 芯片和 Intel Mac。打开磁盘映像，将 **Aerial Switcher** 拖到“应用程序”。[GitHub Releases 下载页](https://github.com/skyrocketingHong/aerial-switcher/releases)
+在 macOS 26 或更高版本上，Apple 芯片 Mac 可选用 `arm64` 版 DMG，`universal` 版同时支持 Apple 芯片和 Intel Mac。打开磁盘映像，将 **Aerial Switcher** 拖到“应用程序”。[GitHub Releases 下载页](https://github.com/skyrocketingHong/AerialSwitcher/releases)
 
 如需从源码构建，请安装 Xcode 或命令行工具，并使用 Swift 6.2 或更高版本及 macOS 26 或更高版本的 SDK。
 
 ```bash
-git clone https://github.com/skyrocketingHong/aerial-switcher.git
-cd aerial-switcher
+git clone https://github.com/skyrocketingHong/AerialSwitcher.git
+cd AerialSwitcher
 ./scripts/bundle.sh
 ```
 

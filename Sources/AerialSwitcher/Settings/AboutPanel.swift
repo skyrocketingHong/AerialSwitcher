@@ -34,9 +34,9 @@ enum AboutPanel {
             ]
         )
         let links = [
-            (tr("Source code"), "https://github.com/skyrocketingHong/aerial-switcher"),
+            (tr("Source code"), "https://github.com/skyrocketingHong/AerialSwitcher"),
             (tr("Original project"), "https://github.com/YnNJU/aerial-switcher"),
-            (tr("MIT License"), "https://github.com/skyrocketingHong/aerial-switcher/blob/HEAD/LICENSE"),
+            (tr("MIT License"), "https://github.com/skyrocketingHong/AerialSwitcher/blob/HEAD/LICENSE"),
         ]
         let linkStyle: [NSAttributedString.Key: Any] = [
             .font: NSFont.preferredFont(forTextStyle: .footnote),

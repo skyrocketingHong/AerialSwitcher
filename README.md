@@ -22,13 +22,13 @@ Follow a place such as Lake Tahoe from morning to night, or choose a different a
 
 ## Quick start
 
-On macOS 26 or later, choose the `arm64` DMG for Apple silicon or the `universal` DMG for Apple silicon and Intel. Open the disk image and drag **Aerial Switcher** to **Applications**. [GitHub Releases](https://github.com/skyrocketingHong/aerial-switcher/releases)
+On macOS 26 or later, choose the `arm64` DMG for Apple silicon or the `universal` DMG for Apple silicon and Intel. Open the disk image and drag **Aerial Switcher** to **Applications**. [GitHub Releases](https://github.com/skyrocketingHong/AerialSwitcher/releases)
 
 Building from source requires Xcode or the Command Line Tools with Swift 6.2 or later and the macOS 26 SDK or later.
 
 ```bash
-git clone https://github.com/skyrocketingHong/aerial-switcher.git
-cd aerial-switcher
+git clone https://github.com/skyrocketingHong/AerialSwitcher.git
+cd AerialSwitcher
 ./scripts/bundle.sh
 ```
 
