@@ -7,21 +7,23 @@ struct ScheduleBar: View {
     let schedule: Schedule
     /// The phase showing now, marked in the legend.
     let current: DayPhase?
-    /// A new start time; `commit` is false while the handle is still being dragged.
-    let onChange: (DayPhase, TimeOfDay, _ commit: Bool) -> Void
+    var onChange: ((DayPhase, TimeOfDay) -> Void)? = nil
+    @State private var drag: (phase: DayPhase, time: TimeOfDay)?
 
     private let trackHeight: CGFloat = 28
     private let step = 15
 
     var body: some View {
-        let entries = schedule.entries
+        let entries = preview.entries
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geometry in
                 let width = geometry.size.width
                 ZStack(alignment: .leading) {
                     track(entries, width: width)
-                    ForEach(Array(entries.enumerated()), id: \.element.phase) { index, entry in
-                        handle(for: entry.phase, at: index, in: entries, width: width)
+                    if onChange != nil {
+                        ForEach(Array(entries.enumerated()), id: \.element.phase) { index, entry in
+                            handle(for: entry.phase, at: index, in: entries, width: width)
+                        }
                     }
                 }
                 .coordinateSpace(name: "bar")
@@ -37,7 +39,7 @@ struct ScheduleBar: View {
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(entries, id: \.phase) { entry in
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 3)
@@ -53,6 +55,12 @@ struct ScheduleBar: View {
             }
             .padding(.top, 6)
         }
+    }
+
+    private var preview: Schedule {
+        var value = schedule
+        if let drag { value.times[drag.phase] = drag.time }
+        return value
     }
 
     private func track(_ entries: [(phase: DayPhase, start: TimeOfDay)], width: CGFloat) -> some View {
@@ -76,7 +84,7 @@ struct ScheduleBar: View {
                         if spanWidth > 26 {
                             Image(systemName: span.phase.symbol)
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
+                                .foregroundStyle(span.phase == .evening || span.phase == .night ? Color.white : Color.black.opacity(0.8))
                         }
                     }
                     .offset(x: CGFloat(span.from) / 1440 * width)
@@ -87,14 +95,20 @@ struct ScheduleBar: View {
     }
 
     private func handle(for phase: DayPhase, at index: Int, in entries: [(phase: DayPhase, start: TimeOfDay)], width: CGFloat) -> some View {
-        // Stay between the neighbors, so dragging never reorders the day.
         let lower = index > 0 ? entries[index - 1].start.minutes + step : 0
         let upper = index + 1 < entries.count ? entries[index + 1].start.minutes - step : 1440 - step
-        let x = CGFloat(entries[index].start.minutes) / 1440 * width
+        let start = entries[index].start
+        let bounds = min(lower, start.minutes)...max(upper, start.minutes)
+        let x = CGFloat(start.minutes) / 1440 * width
 
-        func time(at location: CGFloat) -> TimeOfDay {
-            let minutes = Int((location / width * 1440 / CGFloat(step)).rounded()) * step
-            return TimeOfDay(hour: 0, minute: min(max(minutes, lower), upper))
+        func time(displacedBy dx: CGFloat) -> TimeOfDay {
+            let origin = schedule.times[phase]?.minutes ?? start.minutes
+            let ticks = Int((dx / max(1, width) * 1440 / CGFloat(step)).rounded())
+            return TimeOfDay(hour: 0, minute: min(max(origin + ticks * step, bounds.lowerBound), bounds.upperBound))
+        }
+
+        func adjust(by delta: Int) {
+            onChange?(phase, TimeOfDay(hour: 0, minute: min(max(start.minutes + delta, bounds.lowerBound), bounds.upperBound)))
         }
 
         return Capsule()
@@ -103,16 +117,29 @@ struct ScheduleBar: View {
             .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
             .frame(width: 20, height: trackHeight + 8)
             .contentShape(Rectangle())
-            .offset(x: x - 10)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("bar"))
-                    .onChanged { onChange(phase, time(at: $0.location.x), false) }
-                    .onEnded { onChange(phase, time(at: $0.location.x), true) }
+                    .onChanged { drag = (phase, time(displacedBy: $0.translation.width)) }
+                    .onEnded {
+                        onChange?(phase, time(displacedBy: $0.translation.width))
+                        drag = nil
+                    }
             )
-            .onHover { inside in
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            .focusable()
+            .onKeyPress(.leftArrow) { adjust(by: -step); return .handled }
+            .onKeyPress(.rightArrow) { adjust(by: step); return .handled }
+            .accessibilityLabel(phase.name)
+            .accessibilityValue(start.description)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: adjust(by: step)
+                case .decrement: adjust(by: -step)
+                @unknown default: break
+                }
             }
-            .help(tr("%1$@ starts at %2$@", phase.name, entries[index].start.description))
+            .pointerStyle(.columnResize)
+            .help(tr("%1$@ starts at %2$@", phase.name, start.description))
+            .offset(x: x - 10)
     }
 }
 

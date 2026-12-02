@@ -11,7 +11,7 @@ struct MenuContent: View {
         }
         Divider()
         Toggle(tr("Switch Wallpaper"), isOn: Binding(get: { model.config.enabled }, set: { model.setEnabled($0) }))
-            .disabled(model.selectedSet == nil)
+            .disabled(!model.canToggleSwitching)
         Toggle(tr("Pause"), isOn: Binding(get: { model.config.paused }, set: { model.setPaused($0) }))
             .disabled(model.selectedSet == nil || !model.config.enabled)
         Divider()
@@ -20,6 +20,7 @@ struct MenuContent: View {
             set: { model.selectSet($0) }
         )) {
             ForEach(model.sets) { Text(tr($0.name)).tag($0.id) }
+            if let custom = model.customSet { Text(custom.name).tag(custom.id) }
         }
         .pickerStyle(.inline)
         Divider()
@@ -46,7 +47,8 @@ struct MenuContent: View {
         } else if case .notDownloaded = model.result {
             lines.append(tr("Video not downloaded"))
         } else if let next = model.nextChange {
-            let time = next.date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Localization.shared.locale))
+            let style = Date.FormatStyle(date: Calendar.current.isDateInToday(next.date) ? .omitted : .abbreviated, time: .shortened)
+            let time = next.date.formatted(style.locale(Localization.shared.locale))
             lines.append(tr("%1$@ at %2$@", next.phase.name, time))
         }
         return lines

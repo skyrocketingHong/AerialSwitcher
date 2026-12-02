@@ -42,7 +42,7 @@ final class Localization {
 /// `english` in the app's language; with `args`, a format like String(format:) takes.
 @MainActor
 func tr(_ english: String, _ args: CVarArg...) -> String {
-    let format = Localization.shared.isChinese ? chinese[english] ?? english : english
+    let format = Localization.shared.isChinese ? chinese[english] ?? solarStrings[english] ?? english : english
     return args.isEmpty ? format : String(format: format, locale: Localization.shared.locale, arguments: args)
 }
 
@@ -52,6 +52,16 @@ extension DayPhase {
 
 private let chinese: [String: String] = [
     // Settings
+    "Custom Set": "自定义组合",
+    "Edit Set…": "编辑组合…",
+    "Choose which aerial to show in each phase. Empty phases are skipped.": "为各时段选择航拍，留空的时段会跳过。",
+    "Skip Phase": "跳过此时段",
+    "Downloaded": "已下载",
+    "Available to Download": "可下载",
+    "Cancel": "取消",
+    "Use Set": "使用组合",
+    "Drag a handle or use the arrow keys to change a start time.": "拖动把手或用方向键调整开始时间。",
+    "The Aerial manifest contains no videos.": "航拍清单中没有视频。",
     "Aerials": "航拍",
     "General": "通用",
     "About": "关于",
@@ -105,6 +115,7 @@ private let chinese: [String: String] = [
     "Couldn't save settings: %@": "无法保存设置：%@",
     "Downloading %1$@ failed: %2$@": "下载 %1$@ 失败：%2$@",
     "No download link in the manifest.": "清单中没有下载链接。",
+    "The downloaded video is empty.": "下载的视频为空。",
     "Unexpected response.": "服务器响应异常。",
     "Couldn't read the Aerial manifest. Open System Settings › Wallpaper once so macOS downloads it.":
         "无法读取航拍清单。请先打开一次“系统设置 › 墙纸”，让 macOS 下载它。",
