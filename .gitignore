@@ -1,3 +1,11 @@
-.build
+# SwiftPM builds and distribution packages
+/.build/
+/dist/
+
+# Xcode build products, test results and per-user workspace settings
+/DerivedData/
+*.xcresult/
+xcuserdata/
+
+# macOS and editor settings
 .DS_Store
-dist
