@@ -42,53 +42,77 @@ public struct WallpaperStore: Sendable {
     /// the first change, refreshed whenever the user has picked something else since.
     @discardableResult
     public func setAerial(_ assetID: String, now: Date = Date()) throws -> Int {
-        let store = try load(from: paths.store)
-        let config = try PropertyListSerialization.data(fromPropertyList: ["assetID": assetID], format: .binary, options: 0)
-        let takingOver = !(hasBackup && isShowingOwnChange)
+        let source = try? Data(contentsOf: paths.store)
+        let store = try decode(source)
+        let continuing = hasBackup
+        let backup = continuing ? try load(from: paths.storeBackup) : try decode(source)
         let previousAssetID = lastSetAssetID
-        var count = 0
+        var updates: [(entry: NSMutableDictionary, content: NSMutableDictionary, choices: NSMutableArray)] = []
+        for (path, scope) in scopedPaths(in: store) {
+            let original = continuing ? self.scope(at: path, in: backup) : nil
+            let saved = scope.mutableCopy() as! NSMutableDictionary
+            var ignoredSavers = Set(original?[Self.ignoredSaversKey] as? [String] ?? [])
+            var previousWrites: [String: [String: Any]] = [:]
 
-        for (_, scope) in scopedPaths(in: store) {
             for key in Self.desktopEntries + Self.screenSaverEntries {
-                guard
-                    let entry = scope[key] as? NSMutableDictionary,
-                    let content = entry["Content"] as? NSMutableDictionary,
-                    let choices = content["Choices"] as? NSMutableArray
-                else { continue }
+                guard let entry = scope[key] as? NSMutableDictionary,
+                      let content = entry["Content"] as? NSMutableDictionary,
+                      let choices = content["Choices"] as? NSMutableArray else { continue }
 
-                if Self.screenSaverEntries.contains(key), !takingOver,
-                   !Self.entryShowsOwnChange(entry, ownAssetID: previousAssetID) {
-                    continue
+                let previousEntry = Self.originalEntry(for: key, in: original)
+                let stillOwned = previousEntry != nil && Self.owns(entry, key: key, in: original, legacyID: previousAssetID)
+                if Self.screenSaverEntries.contains(key) {
+                    let eligible = continuing ? stillOwned : Self.entryShowsOwnChange(entry, ownAssetID: nil)
+                    guard eligible, !ignoredSavers.contains(key) else {
+                        ignoredSavers.insert(key)
+                        continue
+                    }
                 }
-
-                var changed = false
-                for case let choice as NSMutableDictionary in choices where choice["Provider"] as? String == Self.aerialProvider {
-                    choice["Configuration"] = try Self.configuration(of: choice, settingAssetID: assetID)
-                    changed = true
+                // Carry only this entry's original across a switch. A newly added scope or
+                // independently changed desktop starts with its own current configuration.
+                if stillOwned, let previousEntry {
+                    saved[key] = previousEntry
+                    if let choice = choices.firstObject as? NSDictionary,
+                       let previous = Self.assetID(of: choice), let date = entry["LastSet"] as? Date {
+                        previousWrites[key] = ["id": previous, "date": date]
+                    }
                 }
-                if !changed && Self.desktopEntries.contains(key) {
-                    content["Choices"] = NSMutableArray(object: NSMutableDictionary(dictionary: [
-                        "Provider": Self.aerialProvider,
-                        "Configuration": config,
-                        "Files": NSMutableArray(),
-                    ]))
-                    content["Shuffle"] = "$null"
-                    changed = true
-                }
-                if changed {
-                    entry["LastSet"] = now
-                    entry["LastUse"] = now
-                    count += 1
-                }
+                updates.append((entry, content, choices))
             }
+            saved[Self.ownedAssetKey] = assetID
+            if !previousWrites.isEmpty { saved[Self.previousWritesKey] = previousWrites }
+            if !ignoredSavers.isEmpty { saved[Self.ignoredSaversKey] = ignoredSavers.sorted() }
+            setScope(saved, at: path, in: backup)
         }
-
-        guard count > 0 else { throw AerialError("No wallpaper entries were found in the wallpaper store.") }
-        try backUpUsersWallpaper(takingOver: takingOver)
+        guard !updates.isEmpty else { throw AerialError("No wallpaper entries were found in the wallpaper store.") }
+        // Capture the baseline before mutating the live entries they were read from.
+        let backupData = try PropertyListSerialization.data(fromPropertyList: backup, format: .binary, options: 0)
+        let config = try PropertyListSerialization.data(fromPropertyList: ["assetID": assetID], format: .binary, options: 0)
+        for (entry, content, choices) in updates {
+            let aerialChoices = choices.compactMap { $0 as? NSMutableDictionary }.filter {
+                $0["Provider"] as? String == Self.aerialProvider
+            }
+            if !aerialChoices.isEmpty && aerialChoices.count == choices.count {
+                for choice in aerialChoices {
+                    choice["Configuration"] = try Self.configuration(of: choice, settingAssetID: assetID)
+                }
+            } else {
+                content["Choices"] = NSMutableArray(object: NSMutableDictionary(dictionary: [
+                    "Provider": Self.aerialProvider,
+                    "Configuration": config,
+                    "Files": NSMutableArray(),
+                ]))
+                content["Shuffle"] = "$null"
+            }
+            entry["LastSet"] = now
+            entry["LastUse"] = now
+        }
         let data = try PropertyListSerialization.data(fromPropertyList: store, format: .binary, options: 0)
+        try FileManager.default.createDirectory(at: paths.appSupport, withIntermediateDirectories: true)
+        try backupData.write(to: paths.storeBackup, options: .atomic)
         try data.write(to: paths.store, options: .atomic)
         try Data(assetID.utf8).write(to: paths.lastSet, options: .atomic)
-        return count
+        return updates.count
     }
 
     public var hasBackup: Bool { FileManager.default.fileExists(atPath: paths.storeBackup.path) }
@@ -108,38 +132,32 @@ public struct WallpaperStore: Sendable {
     /// in the meantime are preserved. Returns whether the store was changed.
     @discardableResult
     public func restoreBackup() throws -> Bool {
-        let restore = hasBackup && isShowingOwnChange
-        if restore {
-            let current = try load(from: paths.store)
-            let backup = try load(from: paths.storeBackup)
-            let ownAssetID = lastSetAssetID
-            let fallback = fallbackScope(in: backup)
-
-            for (path, scope) in scopedPaths(in: current) {
-                let original = self.scope(at: path, in: backup) ?? fallback
-                let originalDesktop = (original?["Desktop"] ?? original?["Linked"]) as? NSDictionary
-
-                for key in Self.desktopEntries where scope[key] != nil {
-                    if let entry = (original?[key] as? NSDictionary) ?? originalDesktop {
-                        scope[key] = entry
-                    }
-                }
-                for key in Self.screenSaverEntries {
-                    guard
-                        let currentEntry = scope[key] as? NSDictionary,
-                        Self.entryShowsOwnChange(currentEntry, ownAssetID: ownAssetID),
-                        let originalEntry = original?[key] as? NSDictionary
-                    else { continue }
-                    scope[key] = originalEntry
-                }
+        guard hasBackup else { return false }
+        let current = try load()
+        let backup = try load(from: paths.storeBackup)
+        let scopes = scopedPaths(in: current)
+        guard !scopes.isEmpty else { throw AerialError("No wallpaper entries were found in the wallpaper store.") }
+        let ownAssetID = lastSetAssetID
+        var changed = false
+        for (path, scope) in scopes {
+            // A display or Space created since the last switch has no original in our backup.
+            guard let original = self.scope(at: path, in: backup) else { continue }
+            let ignored = original[Self.ignoredSaversKey] as? [String] ?? []
+            for key in Self.desktopEntries + Self.screenSaverEntries where !ignored.contains(key) {
+                guard let entry = scope[key] as? NSDictionary,
+                      Self.owns(entry, key: key, in: original, legacyID: ownAssetID),
+                      let originalEntry = Self.originalEntry(for: key, in: original) else { continue }
+                scope[key] = originalEntry
+                changed = true
             }
-
+        }
+        if changed {
             let data = try PropertyListSerialization.data(fromPropertyList: current, format: .binary, options: 0)
             try data.write(to: paths.store, options: .atomic)
         }
-        try? FileManager.default.removeItem(at: paths.storeBackup)
+        try FileManager.default.removeItem(at: paths.storeBackup)
         try? FileManager.default.removeItem(at: paths.lastSet)
-        return restore
+        return changed
     }
 
     /// WallpaperAgent only picks up store changes when it restarts.
@@ -158,8 +176,12 @@ public struct WallpaperStore: Sendable {
     }
 
     private func load(from url: URL? = nil) throws -> NSMutableDictionary {
+        try decode(try? Data(contentsOf: url ?? paths.store))
+    }
+
+    private func decode(_ source: Data?) throws -> NSMutableDictionary {
         guard
-            let data = try? Data(contentsOf: url ?? paths.store),
+            let data = source,
             let plist = try? PropertyListSerialization.propertyList(from: data, options: .mutableContainersAndLeaves, format: nil),
             let store = plist as? NSMutableDictionary
         else {
@@ -168,10 +190,34 @@ public struct WallpaperStore: Sendable {
         return store
     }
 
-    private func backUpUsersWallpaper(takingOver: Bool) throws {
-        guard takingOver else { return }
-        try FileManager.default.createDirectory(at: paths.appSupport, withIntermediateDirectories: true)
-        try Data(contentsOf: paths.store).write(to: paths.storeBackup, options: .atomic)
+    // Only written to the backup. A user-picked screen saver may later coincide with a
+    // scheduled desktop ID; once observed, it stays under the user's control.
+    private static let ignoredSaversKey = "AerialSwitcherIgnoredScreenSavers"
+    private static let ownedAssetKey = "AerialSwitcherAssetID"
+    private static let previousWritesKey = "AerialSwitcherPreviousWrites"
+
+    private static func owns(_ entry: NSDictionary, key: String, in original: NSDictionary?, legacyID: String?) -> Bool {
+        guard let original else { return false }
+        // Each display/Space keeps its own last target across disconnects. Older backups
+        // used LastSet.txt, or treated an Aerial as owned when there was no marker (1.0.0).
+        guard let target = original[ownedAssetKey] as? String else {
+            return entryShowsOwnChange(entry, ownAssetID: legacyID)
+        }
+        if entryShowsOwnChange(entry, ownAssetID: target) { return true }
+        // The atomic backup is written first. If writing the live plist was interrupted,
+        // match the exact prior write which is still on disk.
+        guard let writes = original[previousWritesKey] as? NSDictionary,
+              let write = originalEntry(for: key, in: writes),
+              let priorID = write["id"] as? String, let priorDate = write["date"] as? Date,
+              entry["LastSet"] as? Date == priorDate else { return false }
+        return entryShowsOwnChange(entry, ownAssetID: priorID)
+    }
+
+    private static func originalEntry(for key: String, in scope: NSDictionary?) -> NSDictionary? {
+        if let entry = scope?[key] as? NSDictionary { return entry }
+        // System Settings splits a linked desktop/saver into Desktop + Idle on first edit.
+        if key == "Linked" { return scope?["Desktop"] as? NSDictionary }
+        return scope?["Linked"] as? NSDictionary
     }
 
     /// Every dictionary holding entries, along with its key path in the store. Per-display and
@@ -201,10 +247,19 @@ public struct WallpaperStore: Sendable {
         return current as? NSMutableDictionary
     }
 
-    private func fallbackScope(in store: NSDictionary) -> NSMutableDictionary? {
-        (store["AllSpacesAndDisplays"] as? NSMutableDictionary)
-            ?? (store["SystemDefault"] as? NSMutableDictionary)
-            ?? scopedPaths(in: store).first?.scope
+    private func setScope(_ scope: NSDictionary, at path: [String], in store: NSMutableDictionary) {
+        guard let key = path.last else { return }
+        var parent = store
+        for part in path.dropLast() {
+            if let child = parent[part] as? NSMutableDictionary {
+                parent = child
+            } else {
+                let child = NSMutableDictionary()
+                parent[part] = child
+                parent = child
+            }
+        }
+        parent[key] = scope
     }
 
     private func desktopChoices(in store: NSDictionary) -> [NSDictionary] {
