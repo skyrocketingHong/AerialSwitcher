@@ -9,6 +9,7 @@ public struct Config: Codable, Equatable, Sendable {
     public var scheduleMode: ScheduleMode = .fixed
     public var manualCoordinate: SolarCoordinate?
     public var systemCoordinate: SolarCoordinate?
+    public var backgroundLocationUpdatesEnabled = false
     /// The manifest asset selected for each phase of the custom set.
     public var customAssignments: [DayPhase: String] = [:]
     /// Off: no switching, and the wallpaper from before the app is put back.
@@ -31,6 +32,7 @@ public struct Config: Codable, Equatable, Sendable {
         scheduleMode = (try? container.decode(ScheduleMode.self, forKey: .scheduleMode)) ?? .fixed
         manualCoordinate = try? container.decode(SolarCoordinate.self, forKey: .manualCoordinate)
         systemCoordinate = try? container.decode(SolarCoordinate.self, forKey: .systemCoordinate)
+        backgroundLocationUpdatesEnabled = try container.decodeIfPresent(Bool.self, forKey: .backgroundLocationUpdatesEnabled) ?? false
         customAssignments = try container.decodeIfPresent([DayPhase: String].self, forKey: .customAssignments) ?? [:]
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         paused = try container.decodeIfPresent(Bool.self, forKey: .paused) ?? false

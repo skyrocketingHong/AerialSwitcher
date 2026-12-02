@@ -26,6 +26,11 @@ struct SolarSettings: View {
                 coordinateEditor
             } else {
                 locationStatus
+                Toggle(tr("Update in Background Every 30 Minutes"), isOn: Binding(
+                    get: { model.config.backgroundLocationUpdatesEnabled },
+                    set: model.setBackgroundLocationUpdatesEnabled
+                ))
+                .toggleStyle(.switch)
             }
             if let solarDay {
                 daylight(solarDay)
@@ -124,12 +129,11 @@ struct SolarSettings: View {
                 Caption(model.config.systemCoordinate == nil
                         ? tr("Fixed times are used until a location is available.")
                         : tr("Using the last known location."))
-                if model.location.status != .locating {
-                    Button(tr("Retry Location")) { model.location.start() }
-                        .controlSize(.small)
-                }
             }
         }
+        Button(tr("Refresh Location"), action: model.refreshSystemLocation)
+            .controlSize(.small)
+            .disabled(model.location.status == .locating)
     }
 
     private var coordinate: SolarCoordinate? {

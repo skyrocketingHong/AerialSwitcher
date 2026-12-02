@@ -54,7 +54,7 @@ With a set containing just Day and Night, sunrise starts Day and sunset starts N
 
 The two location modes calculate solar events on the Mac. The times are displayed in the Mac’s time zone, even if the coordinates are for another region. If a location fix is temporarily unavailable, the app can use its last known location. With no usable coordinates for the selected mode, it follows the saved fixed schedule.
 
-In **Settings › Aerials**, the **Location** section shows today’s sunrise and sunset with the time zone underneath. In System Location mode, you can also copy the coordinates used for the schedule.
+In **Settings › Aerials**, the **Location** section shows today’s sunrise and sunset with the time zone underneath. The app requests your location once when you select **System Location** or start the app in that mode. You can copy the coordinates here or choose **Refresh Location** to request a new fix. Background updates are off by default. Turn on **Update in Background Every 30 Minutes** to refresh periodically while the app is running in System Location mode. Turning it off stops the periodic requests.
 
 In **Fixed Times**, the first available shot starts at 06:00 by default. Later shots start at 08:00 for Morning, 12:00 for Day, 17:00 for Sunset, 18:00 for Evening and 21:00 for Night, depending on which shots the set includes. The last shot stays on until the first phase of the next day.
 

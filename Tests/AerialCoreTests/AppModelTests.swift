@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import AerialCore
@@ -59,10 +60,63 @@ import Testing
         let model = AppModel(paths: { paths }, reload: {}, startBackgroundTasks: false)
         try Fixtures.write(Fixtures.store(Fixtures.imageChoice), to: paths)
 
+        model.setBackgroundLocationUpdatesEnabled(true)
+        #expect(Config.load(from: paths.config).backgroundLocationUpdatesEnabled)
+        #expect(try WallpaperStore(paths: paths).state() == .other)
+
         let nearby = try #require(SolarCoordinate(latitude: 31.1, longitude: 121))
         model.location.didLocate?(nearby)
         #expect(Config.load(from: paths.config).systemCoordinate == nearby)
         #expect(try WallpaperStore(paths: paths).state() == .other)
+    }
+
+    @Test func backgroundLocationRefreshUsesThirtyMinuteIntervals() throws {
+        let paths = try makePaths()
+        let manager = LocationManagerStub()
+        let location = SystemLocation(makeManager: { manager })
+        var now = ContinuousClock.now
+        let model = AppModel(paths: { paths }, reload: {}, location: location,
+                             locationClock: { now }, startBackgroundTasks: false)
+
+        func tick(after seconds: Int) -> Int {
+            now = now.advanced(by: .seconds(seconds))
+            model.refreshSystemLocationIfDue()
+            return manager.locationRequests
+        }
+        func deliverFix() {
+            location.locationManager(manager, didUpdateLocations: [CLLocation(latitude: 31, longitude: 121)])
+        }
+
+        model.setScheduleMode(.systemLocation)
+        #expect(manager.locationRequests == 1)
+        deliverFix()
+        #expect(tick(after: 3_600) == 1)
+
+        model.setBackgroundLocationUpdatesEnabled(true)
+        #expect(tick(after: 1_799) == 1)
+        #expect(tick(after: 1) == 2)
+        deliverFix()
+        #expect(tick(after: 7_200) == 3)
+        deliverFix()
+        #expect(tick(after: 0) == 3)
+
+        #expect(tick(after: 1_200) == 3)
+        model.refreshSystemLocation()
+        #expect(manager.locationRequests == 4)
+        deliverFix()
+        #expect(tick(after: 600) == 4)
+
+        model.setBackgroundLocationUpdatesEnabled(false)
+        #expect(tick(after: 3_600) == 4)
+        model.setBackgroundLocationUpdatesEnabled(true)
+        model.setScheduleMode(.manualLocation)
+        #expect(tick(after: 3_600) == 4)
+        model.refreshSystemLocation()
+        #expect(manager.locationRequests == 4)
+        model.setScheduleMode(.systemLocation)
+        #expect(manager.locationRequests == 5)
+        deliverFix()
+        #expect(tick(after: 1_800) == 6)
     }
 
     @Test func keepsManifestErrorAcrossSyncsUntilManifestAppears() throws {

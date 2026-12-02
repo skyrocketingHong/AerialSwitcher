@@ -8,7 +8,9 @@ final class AppModel {
     private(set) var catalog: AerialCatalog?
     var sets: [AerialSet] { catalog?.sets ?? [] }
     private(set) var plan: ResolvedSchedule?
-    let location = SystemLocation()
+    let location: SystemLocation
+    private let locationClock: () -> ContinuousClock.Instant
+    private var nextLocationRefresh: ContinuousClock.Instant?
     private(set) var config: Config
     private(set) var result: SyncResult?
     private let downloads: DownloadQueue
@@ -40,10 +42,14 @@ final class AppModel {
         reload: @escaping @Sendable () -> Void = WallpaperStore.reloadAgent,
         downloadVideo: ((Aerial, @escaping @Sendable (Double) -> Void) async throws -> Void)? = nil,
         fetchDownloadSize: (([Aerial]) async -> Int64)? = nil,
+        location: SystemLocation = SystemLocation(),
+        locationClock: @escaping () -> ContinuousClock.Instant = { .now },
         startBackgroundTasks: Bool = true
     ) {
         self.makePaths = paths
         self.reload = reload
+        self.location = location
+        self.locationClock = locationClock
         self.switcher = Switcher(paths: paths(), reload: reload)
         downloads = DownloadQueue(
             downloadVideo: downloadVideo ?? { try await VideoLibrary(paths: paths()).download($0, progress: $1) },
@@ -57,11 +63,15 @@ final class AppModel {
             save(forceSwitch: false)
         }
         if startBackgroundTasks {
-            if config.scheduleMode == .systemLocation { location.start() }
+            if config.scheduleMode == .systemLocation { refreshSystemLocation() }
             systemEvents = SystemEvents(
-                tick: { [weak self] in self?.sync() },
+                tick: { [weak self] in
+                    self?.refreshSystemLocationIfDue()
+                    self?.sync()
+                },
                 clockChanged: { [weak self] in self?.sync(force: true) },
                 woke: { [weak self] in
+                    self?.refreshSystemLocationIfDue()
                     self?.sync(force: true)
                     self?.downloadMissing()
                 },
@@ -104,8 +114,36 @@ final class AppModel {
     func setScheduleMode(_ mode: ScheduleMode) {
         guard config.scheduleMode != mode else { return }
         config.scheduleMode = mode
-        if mode == .systemLocation { location.start() } else { location.stop() }
+        if mode == .systemLocation {
+            refreshSystemLocation()
+        } else {
+            nextLocationRefresh = nil
+            location.stop()
+        }
         save()
+    }
+
+    func setBackgroundLocationUpdatesEnabled(_ enabled: Bool) {
+        guard config.backgroundLocationUpdatesEnabled != enabled else { return }
+        config.backgroundLocationUpdatesEnabled = enabled
+        scheduleNextLocationRefresh()
+        save(forceSwitch: false)
+    }
+
+    func refreshSystemLocation() {
+        guard config.scheduleMode == .systemLocation else { return }
+        scheduleNextLocationRefresh()
+        location.request()
+    }
+
+    func refreshSystemLocationIfDue() {
+        guard let nextLocationRefresh, locationClock() >= nextLocationRefresh else { return }
+        refreshSystemLocation()
+    }
+
+    private func scheduleNextLocationRefresh() {
+        let enabled = config.scheduleMode == .systemLocation && config.backgroundLocationUpdatesEnabled
+        nextLocationRefresh = enabled ? locationClock().advanced(by: .seconds(30 * 60)) : nil
     }
 
     func setManualCoordinate(_ coordinate: SolarCoordinate) {

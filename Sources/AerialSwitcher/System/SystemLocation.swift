@@ -8,19 +8,24 @@ final class SystemLocation: NSObject, @preconcurrency CLLocationManagerDelegate 
     enum Status { case idle, locating, available, denied, unavailable }
 
     private(set) var status = Status.idle
+    private let makeManager: () -> CLLocationManager
     private var manager: CLLocationManager?
+    private var authorization: CLAuthorizationStatus?
     var didLocate: ((SolarCoordinate?) -> Void)?
 
-    func start() {
-        if let manager {
-            updateAuthorization(manager)
-            return
+    init(makeManager: @escaping () -> CLLocationManager = { CLLocationManager() }) {
+        self.makeManager = makeManager
+        super.init()
+    }
+
+    func request() {
+        guard status != .locating else { return }
+        let manager = self.manager ?? makeManager()
+        if self.manager == nil {
+            self.manager = manager
+            manager.desiredAccuracy = kCLLocationAccuracyKilometer
+            manager.delegate = self
         }
-        let manager = CLLocationManager()
-        self.manager = manager
-        manager.desiredAccuracy = kCLLocationAccuracyKilometer
-        manager.distanceFilter = 5_000
-        manager.delegate = self
         updateAuthorization(manager)
     }
 
@@ -28,44 +33,52 @@ final class SystemLocation: NSObject, @preconcurrency CLLocationManagerDelegate 
         manager?.stopUpdatingLocation()
         manager?.delegate = nil
         manager = nil
+        authorization = nil
         status = .idle
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard manager === self.manager else { return }
+        guard manager === self.manager, manager.authorizationStatus != authorization else { return }
         updateAuthorization(manager)
     }
 
     private func updateAuthorization(_ manager: CLLocationManager) {
-        switch manager.authorizationStatus {
+        let permission = manager.authorizationStatus
+        authorization = permission
+        switch permission {
         case .notDetermined:
-            guard status != .locating else { return }
             status = .locating
             manager.requestWhenInUseAuthorization()
         case .authorizedAlways:
-            if status != .available { status = .locating }
-            manager.startUpdatingLocation()
+            status = .locating
+            manager.requestLocation()
         case .denied, .restricted:
+            guard status != .denied else { return }
             manager.stopUpdatingLocation()
             status = .denied
             didLocate?(nil)
         @unknown default:
+            manager.stopUpdatingLocation()
             status = .unavailable
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard manager === self.manager,
-              let fix = locations.last(where: { $0.horizontalAccuracy >= 0 }),
-              let coordinate = SolarCoordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
-        else { return }
-        status = .available
-        didLocate?(coordinate)
+        guard manager === self.manager, status == .locating, authorization == .authorizedAlways else { return }
+        for fix in locations.reversed() where fix.horizontalAccuracy >= 0 {
+            if let coordinate = SolarCoordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude) {
+                status = .available
+                didLocate?(coordinate)
+                return
+            }
+        }
+        status = .unavailable
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        guard manager === self.manager else { return }
+        guard manager === self.manager, status == .locating else { return }
         if (error as? CLError)?.code == .denied {
+            authorization = .denied
             status = .denied
             didLocate?(nil)
         } else {
