@@ -1,96 +1,105 @@
 <p align="center">
-  <img src="Assets/icon.png" width="128" alt="Aerial Switcher icon">
+  English | <a href="README_ZH.md">简体中文</a>
+</p>
+
+<p align="center">
+  <img src="Assets/icon.png" width="112" alt="Aerial Switcher app icon">
 </p>
 
 <h1 align="center">Aerial Switcher</h1>
 
 <p align="center">
-  Automatically switch aerial wallpaper with the time of day.<br>
-  <a href="README.zh-CN.md">简体中文</a>
+  Schedule macOS aerial wallpapers by sunrise and sunset or by the clock.
 </p>
-
----
-
-Some of the Landscape aerial wallpapers included with macOS come in sets showing the same location at different times of day. Tahoe, Sequoia, and Golden Gate are examples, but macOS doesn't automatically switch between them.
-
-Aerial Switcher is a menu bar app that switches between these wallpapers at scheduled times.
 
 <p align="center">
-  <img src="Assets/settings.png" width="460" alt="Settings window">
+  <img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=macos" alt="macOS 26 or later">
+  <img src="https://img.shields.io/badge/Swift-6.2-FA7343?logo=swift&amp;logoColor=white" alt="Swift 6.2">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-## Features
+Follow a place such as Lake Tahoe from morning to night, or choose a different aerial for each part of the day. Aerial Switcher downloads missing videos from Apple and picks up the schedule again when your Mac wakes.
 
-- **Scheduled switching**: Automatically switches wallpapers within a set, including syncing after startup, wake, and login.
-- **Custom times**: Drag the handles on a 24-hour timeline to adjust when each period begins.
-- **Automatic downloads**: Downloads videos that aren't installed yet.
-- **Easy to undo**: Pause to keep the current aerial, or turn switching off to restore your previous wallpaper.
-- **Out of the way**: A single menu bar icon shows the current period, with optional launch at login.
+## Quick start
 
-## Installation
-Requires macOS 26 or later.
-
-1. Download the latest `AerialSwitcher-x.y.z.zip` from [Releases](https://github.com/YnNJU/aerial-switcher/releases) and unzip it.
-2. Move **Aerial Switcher** to the Applications folder and open it.
-
-The app is not currently notarized by Apple, so macOS may block it on first launch. Go to **System Settings › Privacy & Security**, scroll down, and select **Open Anyway**.
-
-## Usage
-
-The Settings window opens on first launch. Choose a wallpaper set; the app will download any missing videos and switch to the wallpaper for the current time of day.
-
-After that, use the menu bar icon to change wallpaper sets, pause or disable automatic switching, and adjust the time settings.
-
-If the menu bar icon is hidden, open the app again to bring up Settings.
-
-Default switching times:
-
-- Morning: 06:00
-- Day: 12:00
-- Sunset: 17:00
-- Evening: 18:00
-- Night: 21:00
-
-All times can be adjusted in Settings.
-
-## Implementation
-
-macOS stores wallpaper settings in:
-
- `~/Library/Application Support/com.apple.wallpaper/Store/Index.plist`
-
-Aerial Switcher updates this configuration at the scheduled time and restarts `WallpaperAgent` to apply the change.
-
-The app backs up your existing configuration before taking over. Turning off automatic switching restores your previous wallpaper; if you've manually changed your wallpaper in the meantime, your change is preserved.
-
-Missing aerial videos are downloaded from Apple's servers to the system directory:
-
- `~/Library/Application Support/com.apple.wallpaper/aerials/videos`
-
-**Note:** This approach relies on undocumented macOS wallpaper configuration mechanisms. Future macOS updates may break it. If you encounter a problem, please [open an issue](https://github.com/YnNJU/aerial-switcher/issues).
-
-## Build from source
-
-Install Xcode or the Command Line Tools:
+Build this fork on macOS 26 or later with Xcode or the Command Line Tools, Swift 6.2 or later, and the macOS 26 SDK or later.
 
 ```bash
-git clone https://github.com/YnNJU/aerial-switcher.git
+git clone https://github.com/skyrocketingHong/aerial-switcher.git
 cd aerial-switcher
 ./scripts/bundle.sh
 ```
 
-This builds a universal app in `dist/`. To run the tests:
+1. Move `dist/Aerial Switcher.app` to Applications and open it. The script also creates a ZIP containing the universal app for Apple silicon and Intel. The local build uses an ad hoc signature. If Gatekeeper blocks an app you trust, use **System Settings › Privacy & Security › Open Anyway**.
+2. In **Settings › Aerials**, choose a wallpaper set. The app downloads the missing videos for that set. Available locations and shots depend on your Mac’s aerial catalog.
+3. Open the menu bar item to see the active phase and the next switch. Reopen the app from Applications to reach Settings if the menu bar item is hidden.
+
+## Choosing aerials
+
+Built-in sets group shots of the same place. For other locations or single aerials, choose **Custom Set** in **Settings › Aerials**. For example, assign a city view to Day and an ocean view to Night, leave the other phases unassigned, then choose **Use Set**. The editor lists downloaded videos separately from videos available to download. Reopen it with **Edit Set…**.
+
+## Wallpaper schedule
+
+| Mode | Setup |
+| --- | --- |
+| Fixed Times | Set a daily timetable for the selected wallpaper set. This is the default for existing configurations. |
+| Sun Times at My Location | Allow macOS Location Services to find your Mac. The app uses those coordinates to calculate sunrise and sunset. |
+| Sun Times at Coordinates | Enter latitude and longitude in decimal degrees, then choose **Save Coordinates**. For example, Shanghai is approximately `31.23`, `121.47`. Use negative values for south and west. |
+
+With a set containing just Day and Night, sunrise starts Day and sunset starts Night. Sets with additional shots also use the hours around solar noon and after sunset. During polar day or polar night, the app keeps a corresponding available shot.
+
+The two location modes calculate solar events on the Mac. The times are displayed in the Mac’s time zone, even if the coordinates are for another region. If a location fix is temporarily unavailable, the app can use its last known location. With no usable coordinates for the selected mode, it follows the saved fixed schedule.
+
+In the fixed schedule, drag a handle on the 24-hour timeline or use the arrow keys to change when a shot starts. Edits are saved separately for each set. The first available shot starts at 06:00 by default. Subsequent phases use their own defaults when the set includes them: morning at 08:00, day at 12:00, sunset at 17:00, evening at 18:00, and night at 21:00. The last shot stays on past midnight until the first phase starts again.
+
+<details>
+<summary>View the original fixed-time editor</summary>
+
+<p align="center">
+  <a href="Assets/settings.png"><img src="Assets/settings.png" width="430" alt="Original fixed-time editor with a 24-hour timeline"></a>
+</p>
+
+</details>
+
+Use **Retry Download** in Settings or the menu bar if a video is missing. The app also retries after a network reconnection or wake.
+
+**Pause** keeps the current shot on screen. Turn off **Switch Wallpaper** to restore the wallpaper saved before the app took over. If you have since picked a different wallpaper, the app keeps your choice. Restoring the desktop also preserves separate screen saver changes. In **Settings › General** you can enable **Launch at Login** and select English, Simplified Chinese, or the system language.
+
+## How it works
+
+Aerial Switcher reads the current user’s downloaded aerial catalog when available. When the catalog is missing, it reads the copy bundled in macOS’s `WallpaperAerialsExtension.appex`. Locations with day-cycle footage appear as ready-made sets. It writes the selected asset to the wallpaper configuration for displays and Spaces, then restarts `WallpaperAgent` to apply the change. This uses an undocumented macOS store whose format can change with system updates.
+
+| Location | Contents |
+| --- | --- |
+| `~/Library/Application Support/AerialSwitcher/` | Saved settings in `config.json` and the original wallpaper backup in `Index.original.plist`. |
+| `~/Library/Application Support/com.apple.wallpaper/Store/Index.plist` | The active macOS wallpaper configuration. |
+| `~/Library/Application Support/com.apple.wallpaper/aerials/videos/` | Downloaded aerial videos used by macOS. |
+
+## Project structure and tests
+
+The Swift package has no external dependencies. In the app target, `App` coordinates `MenuBar`, `Settings`, `System` and `Localization`. In the core target, `Catalog` models Apple’s aerials and user assignments, and `Scheduling` resolves daylight phases for the chosen date and coordinates.
+
+| Path | Responsibility |
+| --- | --- |
+| `Sources/AerialSwitcher/` | SwiftUI menu and settings, native AppKit toolbar and About panel, system location and lifecycle events. |
+| `Sources/AerialCore/` | Catalog discovery, schedule calculation, video downloads, wallpaper changes and restoration. |
+| `Tests/AerialCoreTests/` | Schedule, catalog, wallpaper store and app state tests using fixtures and temporary directories. |
+| `scripts/bundle.sh` | Builds, signs and packages the universal macOS app. |
+
+Run `swift test` from the repository root. If the standalone Command Line Tools cannot locate the Swift Testing plugin, use their selected developer directory:
 
 ```bash
-swift test
+swift test -Xswiftc -plugin-path -Xswiftc "$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 ```
 
-If you only have the Command Line Tools installed, specify the testing plugin path manually:
+## Credits and license
 
-```bash
-swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
-```
+This fork is based on [Aerial Switcher by YnNJU](https://github.com/YnNJU/aerial-switcher). Screen saver preservation, catalog fallback and download retry handling incorporate [upstream PR #2 by ysyecust](https://github.com/YnNJU/aerial-switcher/pull/2). The source is available under the [MIT license](LICENSE). The aerial footage comes from Apple’s wallpaper catalog.
 
-## License
+---
 
-[MIT](LICENSE)
+This project was developed with assistance from generative AI.
+
+<a href="https://github.com/fenxer/llm-things/blob/main/stickers/vibe-pr.svg">
+  <img src="https://raw.githubusercontent.com/fenxer/llm-things/main/stickers/vibe-pr.svg" alt="Vibe PR" width="220">
+</a>
