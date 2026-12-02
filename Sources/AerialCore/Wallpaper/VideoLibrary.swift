@@ -12,12 +12,17 @@ public struct VideoLibrary: Sendable {
     }
 
     public func isDownloaded(_ aerial: Aerial) -> Bool {
-        let size = (try? FileManager.default.attributesOfItem(atPath: file(for: aerial).path)[.size] as? Int) ?? 0
+        isDownloaded(aerial.asset)
+    }
+
+    public func isDownloaded(_ asset: AerialAsset) -> Bool {
+        let size = (try? FileManager.default.attributesOfItem(atPath: file(for: asset).path)[.size] as? Int) ?? 0
         return size > 0
     }
 
     public func missing(in set: AerialSet) -> [Aerial] {
-        set.aerials.filter { !isDownloaded($0) }
+        var seen = Set<String>()
+        return set.aerials.filter { seen.insert($0.id).inserted && !isDownloaded($0) }
     }
 
     /// Bytes still to download for a set, from the server's Content-Length.
@@ -46,7 +51,7 @@ public struct VideoLibrary: Sendable {
         }
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: paths.partialDownloads, withIntermediateDirectories: true)
-        let partial = paths.partialDownloads.appendingPathComponent("\(aerial.id).mov")
+        let partial = paths.partialDownloads.appendingPathComponent(UUID().uuidString + ".mov")
         defer { try? fileManager.removeItem(at: partial) }
 
         let writer = try DownloadWriter(file: partial, progress: progress)
@@ -58,14 +63,21 @@ public struct VideoLibrary: Sendable {
             throw AerialError(code > 0 ? "HTTP \(code)" : "Unexpected response.")
         }
 
-        let destination = file(for: aerial)
+        // A successful HTTP response can still contain no video. Report it to the
+        // retry controls instead of repeatedly scheduling a zero-byte download.
+        guard (try partial.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) > 0 else {
+            throw AerialError("The downloaded video is empty.")
+        }
+        let destination = file(for: aerial.asset)
         try fileManager.createDirectory(at: paths.videos, withIntermediateDirectories: true)
-        try? fileManager.removeItem(at: destination)
+        try Task.checkCancellation()
+        guard !isDownloaded(aerial) else { return }
+        if fileManager.fileExists(atPath: destination.path) { try fileManager.removeItem(at: destination) }
         try fileManager.moveItem(at: partial, to: destination)
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
     }
 
-    private func file(for aerial: Aerial) -> URL {
+    private func file(for aerial: AerialAsset) -> URL {
         paths.videos.appendingPathComponent("\(aerial.id).mov")
     }
 }

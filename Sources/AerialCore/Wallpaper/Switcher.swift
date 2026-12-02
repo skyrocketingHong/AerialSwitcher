@@ -25,13 +25,18 @@ public struct Switcher: Sendable {
     }
 
     public func aerial(for set: AerialSet, config: Config, at date: Date, calendar: Calendar = .current) -> Aerial? {
-        config.schedule(for: set).phase(at: date, calendar: calendar).flatMap(set.aerial(for:))
+        config.resolvedSchedule(for: set, at: date, calendar: calendar).currentPhase.flatMap(set.aerial(for:))
     }
 
     public func sync(set: AerialSet?, config: Config, at date: Date = Date(), calendar: Calendar = .current) throws -> SyncResult {
+        let target = set.flatMap { aerial(for: $0, config: config, at: date, calendar: calendar) }
+        return try sync(target: target, config: config, at: date)
+    }
+
+    public func sync(target: Aerial?, config: Config, at date: Date) throws -> SyncResult {
         guard config.enabled else { return .disabled }
         guard !config.paused else { return .paused }
-        guard let set, let target = aerial(for: set, config: config, at: date, calendar: calendar) else { return .noSetChosen }
+        guard let target else { return .noSetChosen }
         guard videos.isDownloaded(target) else { return .notDownloaded(target) }
         if try store.state() == .aerial(assetID: target.id) { return .alreadyShowing(target) }
         try store.setAerial(target.id, now: date)
