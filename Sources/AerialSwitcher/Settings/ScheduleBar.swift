@@ -10,8 +10,42 @@ struct ScheduleBar: View {
     let mode: ScheduleMode
     let onChange: (DayPhase, TimeOfDay) -> Void
 
+    private struct DragPreview: Equatable {
+        let phase: DayPhase
+        let time: TimeOfDay
+        let position: CGFloat
+        let origin: CGFloat
+        let started: Date
+    }
+
+    private struct HandleReturn {
+        let start: CGFloat
+        let end: CGFloat
+        let velocity: CGFloat
+        let started = Date.now
+        private let spring = Spring(duration: 0.22, bounce: 0)
+
+        var duration: Double {
+            spring.settlingDuration(target: end - start, initialVelocity: velocity, epsilon: 0.0001)
+        }
+
+        func position(at date: Date) -> CGFloat {
+            let elapsed = max(0, date.timeIntervalSince(started))
+            return elapsed < duration ? start + spring.value(target: end - start, initialVelocity: velocity, time: elapsed) : end
+        }
+
+        func velocity(at date: Date) -> CGFloat {
+            let elapsed = max(0, date.timeIntervalSince(started))
+            return elapsed < duration ? spring.velocity(target: end - start, initialVelocity: velocity, time: elapsed) : 0
+        }
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drag: (phase: DayPhase, time: TimeOfDay)?
+    @GestureState private var drag: DragPreview?
+    @FocusState private var focusedPhase: DayPhase?
+    @State private var cancelledPhase: DayPhase?
+    @State private var finishedDrag: Date?
+    @State private var handleReturns: [DayPhase: HandleReturn] = [:]
 
     private let trackHeight: CGFloat = 28
     private let step = 15
@@ -19,29 +53,18 @@ struct ScheduleBar: View {
     var body: some View {
         let source = solarDay.map { ScheduleTimeline(solar: $0, locale: Localization.shared.locale) }
             ?? ScheduleTimeline(fixed: fixedSchedule)
-        let preview = mode == .fixed && drag != nil ? ScheduleTimeline(fixed: editedSchedule) : source
+        let preview = activeDrag != nil ? ScheduleTimeline(fixed: editedSchedule) : source
         let active = activeEntry(in: preview)
-        let motion: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.3)
+        let duration = SettingsMotion.isKeyboardEvent ? 0.16 : 0.3
 
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geometry in
                 let width = geometry.size.width
                 ZStack(alignment: .leading) {
-                    track(preview.segments, width: width)
-                    ForEach(preview.legend) { entry in
-                        if entry.id.occurrence >= 0 {
-                            Capsule()
-                                .fill(.white)
-                                .frame(width: mode == .fixed ? 6 : 2, height: trackHeight + (mode == .fixed ? 8 : 0))
-                                .shadow(color: .black.opacity(mode == .fixed ? 0.35 : 0), radius: 2, y: 1)
-                                .frame(width: 20, height: trackHeight + 8)
-                                .offset(x: CGFloat(entry.start) * width - 10)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-                    }
+                    track(preview.segments, width: width, duration: duration)
+                    markers(preview.legend, width: width, duration: duration)
                     if mode == .fixed {
-                        let entries = editedSchedule.entries
+                        let entries = fixedSchedule.entries
                         ForEach(Array(entries.enumerated()), id: \.element.phase) { index, entry in
                             handle(for: entry.phase, at: index, in: entries, width: width)
                         }
@@ -51,39 +74,101 @@ struct ScheduleBar: View {
                 .frame(height: trackHeight + 8)
             }
             .frame(height: trackHeight + 8)
-
-            scale(preview.ticks)
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), alignment: .leading)], alignment: .leading, spacing: 8) {
-                ForEach(preview.legend) { entry in
-                    HStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(entry.phase.color)
-                            .frame(width: 10, height: 10)
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 5) { legendLabel(entry, active: entry.id == active) }
-                                .fixedSize()
-                            VStack(alignment: .leading, spacing: 2) { legendLabel(entry, active: entry.id == active) }
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
+            .transaction(value: source) { transaction in
+                if !reduceMotion, transaction.animation == nil {
+                    transaction.animation = .easeInOut(duration: duration)
                 }
             }
-            .padding(.top, 6)
+            .animation(reduceMotion ? nil : .easeInOut(duration: duration), value: mode)
+
+            scale(preview.ticks)
+                .animation(reduceMotion ? nil : .easeInOut(duration: duration), value: source.ticks)
+
+            ScheduleLegend(entries: preview.legend, active: active)
+                .padding(.top, 6)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Wallpaper Schedule"))
-        // Animate committed schedule boundaries and mode changes. A drag only updates
-        // its local preview, so the handle follows the pointer without interpolation.
-        .animation(motion, value: source)
-        .animation(motion, value: mode)
-        .onChange(of: mode) { drag = nil }
+        .onChange(of: mode) {
+            if mode != .fixed {
+                cancelledPhase = drag?.phase
+                handleReturns.removeAll()
+            }
+        }
+        .onChange(of: source) {
+            guard mode == .fixed else { return }
+            let now = Date.now
+            for (phase, flight) in handleReturns {
+                if let time = fixedSchedule.times[phase] {
+                    if CGFloat(time.minutes) / 1_440 != flight.end {
+                        returnHandle(phase, from: flight.position(at: now), to: time, velocity: flight.velocity(at: now))
+                    }
+                } else {
+                    handleReturns[phase] = nil
+                }
+            }
+        }
+        .onChange(of: drag) { previous, next in
+            guard next == nil, let previous else { return }
+            if finishedDrag != previous.started, cancelledPhase != previous.phase, mode == .fixed,
+               let time = fixedSchedule.times[previous.phase] {
+                returnHandle(previous.phase, from: previous.position, to: time)
+            }
+            cancelledPhase = nil
+        }
+        .onChange(of: reduceMotion) { if reduceMotion { handleReturns.removeAll() } }
+    }
+
+    private var activeDrag: DragPreview? {
+        guard mode == .fixed, let drag, drag.phase != cancelledPhase else { return nil }
+        return drag
     }
 
     private var editedSchedule: Schedule {
         var schedule = fixedSchedule
-        if let drag { schedule.times[drag.phase] = drag.time }
+        if let drag = activeDrag { schedule.times[drag.phase] = drag.time }
         return schedule
+    }
+
+    private func markers(_ entries: [ScheduleTimeline.Entry], width: CGFloat, duration: Double) -> some View {
+        let flights = reduceMotion || mode != .fixed ? [:] : handleReturns
+        let paused = !flights.keys.contains { $0 != activeDrag?.phase }
+        return TimelineView(.animation(paused: paused)) { context in
+            ZStack(alignment: .leading) {
+                ForEach(entries.filter { $0.id.occurrence >= 0 }) { entry in
+                    let flight = flights[entry.phase]
+                    let moving = activeDrag?.phase == entry.phase || flight != nil
+                    TimelineHandleShape(width: mode == .fixed ? 6 : 2, height: trackHeight + (mode == .fixed ? 8 : 0))
+                        .fill(.white)
+                        .frame(width: 20, height: trackHeight + 8)
+                        .shadow(color: .black.opacity(mode == .fixed ? 0.35 : 0), radius: 2, y: 1)
+                        .offset(x: markerPosition(entry, at: context.date, returning: flight) * width - 10)
+                        .transaction { if moving { $0.animation = nil } }
+                        .zIndex(moving ? 1 : 0)
+                        .transition(SettingsMotion.transition(duration, reduceMotion: reduceMotion))
+                        .task(id: flight?.started) {
+                            guard let flight else { return }
+                            do { try await Task.sleep(for: .seconds(flight.duration)) } catch { return }
+                            if handleReturns[entry.phase]?.started == flight.started { handleReturns[entry.phase] = nil }
+                        }
+                }
+            }
+            .frame(width: width, height: trackHeight + 8, alignment: .leading)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func markerPosition(_ entry: ScheduleTimeline.Entry, at date: Date, returning flight: HandleReturn?) -> CGFloat {
+        if let drag = activeDrag, drag.phase == entry.phase { return drag.position }
+        if let flight { return flight.position(at: date) }
+        return CGFloat(entry.start)
+    }
+
+    private func returnHandle(_ phase: DayPhase, from position: CGFloat, to time: TimeOfDay, velocity: CGFloat = 0) {
+        let end = CGFloat(time.minutes) / 1_440
+        handleReturns[phase] = reduceMotion || (abs(position - end) < 0.0001 && abs(velocity) < 0.0001) ? nil
+            : HandleReturn(start: position, end: end, velocity: velocity)
     }
 
     private func activeEntry(in timeline: ScheduleTimeline) -> ScheduleTimeline.Entry.ID? {
@@ -93,12 +178,6 @@ struct ScheduleBar: View {
                active.phase == current { return active.id }
         }
         return timeline.legend.first { $0.phase == current }?.id
-    }
-
-    @ViewBuilder
-    private func legendLabel(_ entry: ScheduleTimeline.Entry, active: Bool) -> some View {
-        Text(entry.phase.name).fontWeight(active ? .semibold : .regular)
-        Text(entry.timeText).monospacedDigit().foregroundStyle(.secondary)
     }
 
     private func scale(_ ticks: [ScheduleTimeline.Tick]) -> some View {
@@ -121,24 +200,29 @@ struct ScheduleBar: View {
             .accessibilityHidden(true)
     }
 
-    private func track(_ segments: [ScheduleTimeline.Entry], width: CGFloat) -> some View {
+    private func track(_ segments: [ScheduleTimeline.Entry], width: CGFloat, duration: Double) -> some View {
         ZStack(alignment: .leading) {
             // Keep the track covered while segments appear or disappear at polar latitudes.
             Rectangle().fill(segments.first?.phase.color ?? .clear)
             ForEach(segments) { segment in
-                let spanWidth = CGFloat(segment.end - segment.start) * width
-                Rectangle()
-                    .fill(segment.phase.color)
-                    .frame(width: spanWidth, height: trackHeight)
-                    .overlay {
-                        if spanWidth > 26 {
-                            Image(systemName: segment.phase.symbol)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(segment.phase == .evening || segment.phase == .night ? Color.white : Color.black.opacity(0.8))
-                        }
+                let span = CGFloat(segment.end - segment.start)
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(segment.phase.color)
+                        .frame(width: width, height: trackHeight)
+                        .scaleEffect(x: span, y: 1, anchor: .leading)
+                        .offset(x: CGFloat(segment.start) * width)
+
+                    if span * width > 26 {
+                        Image(systemName: segment.phase.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(segment.phase == .evening || segment.phase == .night ? Color.white : Color.black.opacity(0.8))
+                            .frame(width: width, height: trackHeight)
+                            .offset(x: (CGFloat(segment.start) + span / 2 - 0.5) * width)
+                            .transition(SettingsMotion.transition(duration, reduceMotion: reduceMotion))
                     }
-                    .offset(x: CGFloat(segment.start) * width)
-                    .transition(.opacity)
+                }
+                .transition(SettingsMotion.transition(duration, reduceMotion: reduceMotion))
             }
         }
         .frame(width: width, height: trackHeight, alignment: .leading)
@@ -150,8 +234,26 @@ struct ScheduleBar: View {
         let lower = index > 0 ? entries[index - 1].start.minutes + step : 0
         let upper = index + 1 < entries.count ? entries[index + 1].start.minutes - step : 1440 - step
         let start = entries[index].start
+        let presented = activeDrag?.phase == phase ? activeDrag?.time ?? start : start
         let bounds = min(lower, start.minutes)...max(upper, start.minutes)
         let x = CGFloat(start.minutes) / 1440 * width
+        let left = CGFloat(bounds.lowerBound) / 1440 * width
+        let right = CGFloat(bounds.upperBound) / 1440 * width
+
+        func visualOrigin(at date: Date) -> CGFloat {
+            guard !reduceMotion, let flight = handleReturns[phase] else { return x }
+            let position = flight.position(at: date) * width
+            let edge = min(max(position, left), right)
+            let overrun = position - edge
+            return edge + 12 * overrun / max(0.5, 12 - abs(overrun))
+        }
+
+        func presentation(_ rawPosition: CGFloat) -> (position: CGFloat, velocityFactor: CGFloat) {
+            let edge = min(max(rawPosition, left), right)
+            let overrun = rawPosition - edge
+            let damping = 12 / (12 + abs(overrun))
+            return ((edge + damping * overrun) / max(1, width), damping * damping)
+        }
 
         func time(displacedBy dx: CGFloat) -> TimeOfDay {
             let origin = fixedSchedule.times[phase]?.minutes ?? start.minutes
@@ -160,7 +262,8 @@ struct ScheduleBar: View {
         }
 
         func adjust(by delta: Int) {
-            onChange(phase, TimeOfDay(hour: 0, minute: min(max(start.minutes + delta, bounds.lowerBound), bounds.upperBound)))
+            let time = TimeOfDay(hour: 0, minute: min(max(start.minutes + delta, bounds.lowerBound), bounds.upperBound))
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { onChange(phase, time) }
         }
 
         return Color.clear
@@ -168,17 +271,41 @@ struct ScheduleBar: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("bar"))
-                    .onChanged { drag = (phase, time(displacedBy: $0.translation.width)) }
+                    .updating($drag) { value, preview, transaction in
+                        transaction.animation = nil
+                        let time = time(displacedBy: value.translation.width)
+                        let origin = preview?.origin ?? visualOrigin(at: value.time)
+                        let moved = presentation(origin + value.translation.width)
+                        let position = reduceMotion ? CGFloat(time.minutes) / 1_440 : moved.position
+                        preview = DragPreview(phase: phase, time: time, position: position, origin: origin,
+                                              started: preview?.started ?? value.time)
+                    }
+                    .onChanged { _ in if focusedPhase != phase { focusedPhase = phase } }
                     .onEnded {
-                        onChange(phase, time(displacedBy: $0.translation.width))
-                        drag = nil
+                        guard cancelledPhase != phase else { return }
+                        let origin = drag?.origin ?? visualOrigin(at: $0.time)
+                        let moved = presentation(origin + $0.translation.width)
+                        let velocity = $0.velocity.width * moved.velocityFactor / max(1, width)
+                        let destination = time(displacedBy: $0.translation.width)
+                        finishedDrag = drag?.started
+                        returnHandle(phase, from: moved.position, to: destination, velocity: velocity)
+                        withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0)) {
+                            onChange(phase, destination)
+                        }
                     }
             )
             .focusable()
+            .focused($focusedPhase, equals: phase)
+            .onKeyPress(.escape) {
+                guard let drag = activeDrag, drag.phase == phase else { return .ignored }
+                returnHandle(phase, from: drag.position, to: start)
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0)) { cancelledPhase = phase }
+                return .handled
+            }
             .onKeyPress(.leftArrow) { adjust(by: -step); return .handled }
             .onKeyPress(.rightArrow) { adjust(by: step); return .handled }
             .accessibilityLabel(phase.name)
-            .accessibilityValue(start.description)
+            .accessibilityValue(presented.description)
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: adjust(by: step)
@@ -187,8 +314,22 @@ struct ScheduleBar: View {
                 }
             }
             .pointerStyle(.columnResize)
-            .help(tr("%1$@ starts at %2$@", phase.name, start.description))
+            .help(tr("%1$@ starts at %2$@", phase.name, presented.description))
             .offset(x: x - 10)
+    }
+}
+
+private struct TimelineHandleShape: Shape {
+    var width: CGFloat
+    var height: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(width, height) }
+        set { (width, height) = (newValue.first, newValue.second) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Capsule().path(in: CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height))
     }
 }
 

@@ -4,6 +4,7 @@ import SwiftUI
 struct CustomSetEditor: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var titleFocused: Bool
     @State private var installed = Set<String>()
     @State private var assignments: [DayPhase: String]
 
@@ -20,6 +21,9 @@ struct CustomSetEditor: View {
         let remote = assets.filter { !installed.contains($0.id) && $0.videoURL != nil }
         VStack(alignment: .leading, spacing: 16) {
             Text(tr("Custom Set")).font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
+                .onAppear { titleFocused = true }
             Caption(tr("Choose which aerial to show in each phase. Empty phases are skipped."))
             Form {
                 ForEach(DayPhase.allCases, id: \.self) { phase in

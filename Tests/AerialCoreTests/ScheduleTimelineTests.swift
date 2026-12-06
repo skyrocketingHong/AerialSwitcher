@@ -11,6 +11,24 @@ import Testing
     }()
     private let locale = Locale(identifier: "en_US")
 
+    @Test func legendMovesAcrossRowsOnlyOutsideTheGrid() {
+        let upper = CGPoint(x: 100, y: 10)
+        let lower = CGPoint(x: 0, y: 40)
+        let down = LegendTravel(start: upper, end: lower, gridWidth: 200, itemWidth: 80)
+        #expect(down.point(at: 0) == upper)
+        #expect(down.point(at: 0.5) == CGPoint(x: 190, y: upper.y))
+        #expect(down.point(at: 0.6) == CGPoint(x: -72, y: lower.y))
+        #expect(down.point(at: 1) == lower)
+
+        let up = LegendTravel(start: lower, end: upper, gridWidth: 200, itemWidth: 80)
+        #expect(up.point(at: 0.4) == CGPoint(x: -72, y: lower.y))
+        #expect(up.point(at: 0.5) == CGPoint(x: 190, y: upper.y))
+        #expect(up.point(at: 1) == upper)
+
+        let sameRow = LegendTravel(start: upper, end: CGPoint(x: 0, y: upper.y), gridWidth: 200, itemWidth: 80)
+        #expect(sameRow.point(at: 0.5) == CGPoint(x: 50, y: upper.y))
+    }
+
     @Test func fixedCarryAndTiedStartsKeepDistinctIdentities() {
         let fixed = ScheduleTimeline(fixed: Schedule([.day: TimeOfDay(hour: 6), .morning: TimeOfDay(hour: 6),
                                                        .night: TimeOfDay(hour: 21)]))

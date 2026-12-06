@@ -3,11 +3,24 @@ import SwiftUI
 
 struct GeneralPane: View {
     let model: AppModel
+    let focusOnEntry: Bool
+    @State private var didFocus = false
+    @FocusState private var firstControlFocused: Bool
+    @AccessibilityFocusState private var firstControlAccessible: Bool
 
     var body: some View {
         Section {
             Toggle(tr("Launch at Login"), isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
                 .toggleStyle(.switch)
+                .focused($firstControlFocused)
+                .defaultFocus($firstControlFocused, true)
+                .accessibilityFocused($firstControlAccessible)
+                .onAppear {
+                    if focusOnEntry, !didFocus {
+                        didFocus = true
+                        firstControlAccessible = true
+                    }
+                }
             Picker(tr("Language"), selection: Binding(get: { Localization.shared.language }, set: model.setLanguage)) {
                 ForEach(AppLanguage.allCases, id: \.self) { Text($0.name).tag($0) }
             }

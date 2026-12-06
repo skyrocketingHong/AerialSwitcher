@@ -1,13 +1,33 @@
 import AppKit
+import Observation
 import SwiftUI
+
+@MainActor @Observable
+final class SettingsSelection {
+    private(set) var tab: SettingsTab
+    private(set) var visits: [SettingsTab: Int]
+    private(set) var duration = 0.27
+
+    init() {
+        let initial = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settingsTab") ?? "") ?? .aerials
+        tab = initial
+        visits = [initial: 0]
+    }
+
+    func select(_ tab: SettingsTab, duration: Double) {
+        self.duration = duration
+        visits[tab] = (visits.values.max() ?? 0) + 1
+        self.tab = tab
+        UserDefaults.standard.set(tab.rawValue, forKey: "settingsTab")
+    }
+}
 
 /// Owns the settings window while the app runs in the menu bar.
 @MainActor
 final class SettingsWindow: NSObject, NSToolbarDelegate {
     private let model: AppModel
     private var window: NSWindow?
-    private var hosting: NSHostingController<SettingsView>?
-    private var tab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settingsTab") ?? "") ?? .aerials
+    private let selection = SettingsSelection()
     private let tabsIdentifier = NSToolbarItem.Identifier("settingsTabs")
 
     init(model: AppModel) {
@@ -33,7 +53,6 @@ final class SettingsWindow: NSObject, NSToolbarDelegate {
     private func makeWindow() -> NSWindow {
         let hosting = NSHostingController(rootView: content())
         hosting.sizingOptions = []
-        self.hosting = hosting
 
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -59,7 +78,7 @@ final class SettingsWindow: NSObject, NSToolbarDelegate {
     }
 
     private func content() -> SettingsView {
-        SettingsView(model: model, tab: tab, onLanguageChange: { [weak self] in
+        SettingsView(model: model, selection: selection, onLanguageChange: { [weak self] in
             guard let self, let window, let toolbar = window.toolbar,
                   let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == tabsIdentifier }) else { return }
             window.title = tr("Aerial Switcher Settings")
@@ -83,7 +102,7 @@ final class SettingsWindow: NSObject, NSToolbarDelegate {
         if #available(macOS 27, *) { item.role = .tabs }
         #endif
         item.label = tr("Aerial Switcher Settings")
-        item.selectedIndex = tabs.firstIndex(of: tab) ?? 0
+        item.selectedIndex = tabs.firstIndex(of: selection.tab) ?? 0
         return item
     }
 
@@ -91,10 +110,13 @@ final class SettingsWindow: NSObject, NSToolbarDelegate {
         let tabs = SettingsTab.allCases
         guard tabs.indices.contains(sender.selectedIndex) else { return }
         let next = tabs[sender.selectedIndex]
-        guard next != tab else { return }
-        tab = next
-        UserDefaults.standard.set(tab.rawValue, forKey: "settingsTab")
-        hosting?.rootView = content()
+        guard next != selection.tab else { return }
+        let duration = SettingsMotion.isKeyboardEvent ? 0.18 : 0.27
+        if let window, let content = window.contentView, let responder = window.firstResponder as? NSView,
+           responder.isDescendant(of: content) {
+            window.makeFirstResponder(nil)
+        }
+        selection.select(next, duration: duration)
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
