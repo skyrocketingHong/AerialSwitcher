@@ -1,14 +1,6 @@
-# Aerial Switcher 项目约定
+Swift Package: AerialCore owns catalog/schedule/wallpaper storage. AerialSwitcher owns menus/settings/location authorization/system events. UI and switching share schedule. AppKit About panel shared by app menu & general settings.
+One timeline for fixed time, system location and manual coordinates. Drag/keyboard/accessibility edits only in fixed mode. Location on demand. Background off by default, refresh every 30 min only in enabled system mode. Mock location & clock.
+Wallpaper write/takeover/restore: inject Paths + temp plists, test multiple displays, Spaces and separate screen savers. Never change real wallpaper or restart WallpaperAgent in tests.
+Sync README.md/README_ZH.md and EN/zh-CN settings, menus & permission copy. For every universal slice verify minimum OS from Package.swift and actual linked SDK. CI: Apple Silicon and universal DMGs. GitHub Release only on default branch push ending in `chore(release): <版本>` matching root VERSION (trailing .0 optional).
 
-- 保留两个 Swift Package 目标。航拍清单、日程计算和壁纸存储放在 AerialCore，菜单、设置、定位授权和系统事件由 AerialSwitcher 管理。界面展示和实际切换复用同一份日程结果。
-- 固定时间、系统定位和手动经纬度共用同一个时间轴视图。只在固定时间模式挂载拖动、键盘和辅助功能的编辑操作。
-- 系统定位按次请求，后台更新默认关闭。仅在系统定位模式且开关开启时每 30 分钟刷新一次，测试使用模拟位置和时钟。
-- 修改壁纸写入、接管或恢复流程时，通过注入 Paths 和临时 plist 测试多显示器、空间及独立屏保。自动化测试不得修改当前用户的壁纸或重启系统 WallpaperAgent。
-- 英文 README.md 与简体中文 README_ZH.md 同步维护；设置项、菜单和权限说明同步提供英文和简体中文。
-- 系统应用菜单和通用设置共用 AppKit 标准“关于”面板入口。
-- 打包时分别核对通用二进制各架构的最低系统版本和链接 SDK。最低版本取自 Package.swift，链接 SDK 取自实际构建环境。
-- CI 生成 Apple 芯片版和通用版两份 DMG。仅当默认分支推送的最后一个提交标题为 `chore(release): <版本>` 且与根目录 `VERSION` 一致时发布 GitHub Release。补丁号为零时，提交标题可省略末尾的 `.0`。
-
-## 规则维护
-
-- 只记录可公开的项目约定，使用仓库相对路径和脱敏示例。个人设置、真实设备标识、凭据、内部地址及现场运维记录留在仓库外。提交前核对差异及引用文件，保留必要的验证与安全约束。
+Public-safe rules only: relative paths, sanitized examples. Keep personal settings, credentials, device IDs, internal endpoints and ops notes out. Check diff and references before commit. Preserve safety checks.
